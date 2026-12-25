@@ -137,7 +137,7 @@ export function board(info, snap) {
   for (let i = 0; i < slots; i++) {
     const w = slots > 4 ? 8 : 13, x = 470 + i * (slots > 4 ? 13 : 25);
     add(s('rect', { x, y: 40, width: w, height: 196, rx: 2, class: used.has(i) ? 'slot' : 'slot empty' }), s('path', { d: `M${x - 1} 37h${w + 2}M${x - 1} 239h${w + 2}`, class: 'clip' }));
-    if (used.has(i)) { const f = s('rect', { x: x + 2, y: 42, width: w - 4, height: 192, rx: 1, class: 'heat mem' }); add(f); ram.push(f); }
+    if (used.has(i)) { const box = { x: x + 2, y: 42, width: w - 4, height: 192, rx: 1 }, f = s('rect', { ...box, class: 'fill' }); add(s('rect', { ...box, class: 'stick' }), f, s('path', { d: [90, 138, 186].map(y => `M${x + 2} ${y}h${w - 4}`).join(''), class: 'marks' })); ram.push(f); }   // fills from the bottom with the memory in use; a mark at every quarter
   }
   if (!info.laptop) {
   add(s('rect', { x: 582, y: 92, width: 20, height: 96, rx: 2, class: 'conn' })); for (let y = 98; y < 184; y += 7.6) add(s('path', { d: `M586 ${y}h4M594 ${y}h4`, class: 'pins' }));
@@ -187,7 +187,7 @@ export function board(info, snap) {
   return { el: svg, update(x) {
     const c = x.cpu, G = x.gpus.find(g => !g.integrated), m = x.memory, find = (a, t) => a.find(q => t && q.name === t.name)?.value;
     css(die, 'fill-opacity', shade(c.load).toFixed(2)); set(dieT, c.temp ? temp(c.temp) : pct(c.load)); set(dieL, c.temp ? pct(c.load) : 'load'); const hot = level('cpu', c.temp), fill = mix(color.well, color.c1, shade(c.load)); css(dieT, 'fill', readable(fill, hot ? color[hot] : color.ink)); css(dieL, 'fill', readable(fill, color.ink));
-    ram.forEach(f => css(f, 'fill-opacity', shade(m.used / m.total * 100).toFixed(2))); val('ram', bytes(m.used), `${bytes(m.total, 0)} in ${info.dimms.length} of ${info.dimmSlots || info.dimms.length} slots`);
+    ram.forEach(f => css(f, 'transform', `scaleY(${Math.min(1, m.used / m.total).toFixed(3)})`)); val('ram', bytes(m.used), `${pct(m.used / m.total * 100)} of ${bytes(m.total, 0)}`);
     if (G) { css(gHeat, 'fill-opacity', (shade(G.load ?? 0) * .6).toFixed(2)); val('gpu', [temp(G.temp), watt(G.power)].filter(q => q !== '–').join('  '), pct(G.load) + ' load', level('gpu', G.temp)); }
     m2.forEach((q, i) => { const d = x.disks.find(z => z.id === q.id); if (!d) return; q.f.forEach(f => css(f, 'fill-opacity', shade(d.active).toFixed(2))); val('m' + i, temp(d.temp), d.name.split(' ').slice(0, 2).join(' '), level('nvme', d.temp)); });
     const v = find(x.board.temps, vrmT); val('vrm', temp(v), '', level('vrm', v)); if (sysT) val('sys', temp(find(x.board.temps, sysT)), ''); else { const all = x.board.temps.map(t => t.value); if (all.length) val('sys', all.length > 1 ? `${temp(Math.min(...all))} to ${temp(Math.max(...all))}` : temp(all[0]), all.length > 1 ? `${all.length} readings` : ''); } val('hub', temp(find(x.board.temps, hubT)), '');

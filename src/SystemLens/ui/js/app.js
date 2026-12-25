@@ -37,7 +37,7 @@ export function rebuild(animate = true) {
     const x = state.snap, m = state.machine, visible = SECTIONS.filter(d => !state.settings.hidden.includes(d.id) && (!d.available || d.available(x, m))).map(d => ({ ...d, weight: typeof d.weight === 'function' ? d.weight(x) : d.weight }));
     const cols = arrange(visible, grid.clientWidth, innerHeight); live.clear();
     grid.replaceChildren(...cols.map(list => h('div', { class: 'col' + (cols.length > 2 && list.some(d => d.id === 'board') ? ' wide' : '') }, list.map(d => {
-      const p = h('p'), el = h('section', { class: 'sec' + (d.bare ? ' bare' : ''), id: 'sec-' + d.id, tabindex: 0, 'aria-label': d.title, style: `flex-grow:${d.weight};view-transition-name:${open === d.id ? 'none' : 'sec-' + d.id}` }, h('header', {}, h('h2', { text: d.title }), p));
+      const p = h('p'), el = h('section', { class: 'sec' + (d.bare ? ' bare' : ''), id: 'sec-' + d.id, tabindex: 0, 'aria-label': d.title, style: `flex-grow:${d.weight};view-transition-name:sec-${d.id}` }, h('header', {}, h('h2', { text: d.title }), p));
       el.addEventListener('click', () => openDetail(d.id)); el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === el) openDetail(d.id); });
       live.set(d.id, { d, el, p, update: d.build(el, m, ctx, x) }); return el;
     }))));
@@ -54,26 +54,33 @@ export function applySettings() { Object.assign(prefs, { fahrenheit: state.setti
 
 
 // --- opening a section -------------------------------------------------------------------------------------------
-let open = null, detail = null, from = null;
+// Opening: every other section fades away, then the chosen one grows. Closing is the same in reverse. See data-zoom in style.css.
+let open = null, detail = null, from = null, zooms = 0;
+const root = document.documentElement, mark = el => { grid.querySelector('.from')?.classList.remove('from'); el?.classList.add('from'); };
+function zoom(way, id, fn) {
+  const turn = ++zooms, end = () => { if (turn === zooms) { mark(null); delete root.dataset.zoom; } };
+  root.dataset.zoom = way; mark(way === 'in' ? document.getElementById('sec-' + id) : null);
+  const t = change(() => { fn(); mark(way === 'out' ? document.getElementById('sec-' + id) : null); });
+  t ? t.finished.then(end, end) : end();
+}
 function change(fn) {
-  if (!document.startViewTransition || document.hidden) return fn();
+  if (!document.startViewTransition || document.hidden) { fn(); return null; }
   const t = document.startViewTransition(fn);   // the browser may skip the animation, for example mid-resize; the update itself still runs
-  t.ready.catch(() => {}); t.finished.catch(() => {});
+  t.ready.catch(() => {}); t.finished.catch(() => {}); return t;
 }
 function openDetail(id) {
   if (open === id || !state.snap || !DETAILS[id]) return;
   const x = state.snap, d = SECTIONS.find(q => q.id === id); if (d?.available && !d.available(x, state.machine)) return;
   from = document.getElementById('sec-' + id) ?? document.activeElement;
-  change(() => {
+  zoom('in', id, () => {
     if (open) leave();
     const body = h('div', { class: 'body d-' + id }), title = d?.title ?? 'All sensors', back = h('button', { class: 'icon', title: 'Back to the dashboard (Esc)', 'aria-label': 'Back to the dashboard', onclick: closeDetail }, icon(ICONS.close));
-    document.getElementById('sec-' + id)?.style.setProperty('view-transition-name', 'none');
-    const el = h('section', { class: 'detail', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, style: `view-transition-name:sec-${id}` }, h('header', {}, h('h2', { text: title }), h('p', { text: d?.sub?.(state.machine, x) ?? 'Everything the hardware reports, with the lowest and highest value since launch' }), back), body);
-    layer.replaceChildren(el); grid.inert = true; open = id; detail = DETAILS[id](body, state.machine, x, ctx); detail(x); redrawAll(); back.focus({ focusVisible: false });
+    const el = h('section', { class: 'detail', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('header', {}, h('h2', { text: title }), h('p', { text: d?.sub?.(state.machine, x) ?? 'Everything the hardware reports, with the lowest and highest value since launch' }), back), body);
+    layer.replaceChildren(el); grid.inert = true; grid.classList.add('away'); open = id; detail = DETAILS[id](body, state.machine, x, ctx); detail(x); redrawAll(); back.focus({ focusVisible: false });
   });
 }
-function leave() { if (open === 'sensors') send('sensors', false); document.getElementById('sec-' + open)?.style.setProperty('view-transition-name', 'sec-' + open); layer.replaceChildren(); grid.inert = false; open = detail = null; }
-function closeDetail() { if (!open) return; const back = from; change(() => { leave(); redrawAll(); }); back?.focus?.({ focusVisible: false }); }
+function leave() { if (open === 'sensors') send('sensors', false); layer.replaceChildren(); grid.inert = false; grid.classList.remove('away'); open = detail = null; }
+function closeDetail() { if (!open) return; const id = open, back = from; zoom('out', id, () => { leave(); redrawAll(); (document.getElementById('sec-' + id) ?? back)?.focus?.({ focusVisible: false }); }); }
 
 // --- settings ----------------------------------------------------------------------------------------------------
 const actions = {

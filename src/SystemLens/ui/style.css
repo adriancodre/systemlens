@@ -69,9 +69,10 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
 .pcb { fill: var(--well); stroke: var(--line2); } .ghost { fill: none; stroke: var(--line); }
 .metal { fill: var(--raise); stroke: var(--line2); } .conn { fill: var(--well); stroke: var(--line2); }
 .pins { fill: none; stroke: var(--ink3); stroke-dasharray: 2 2; } .pins-solid { fill: var(--raise); stroke: var(--line2); }
+.board .stick { fill: var(--c2); fill-opacity: .14; } .board .fill { fill: var(--c2); transform-box: fill-box; transform-origin: 50% 100%; } .board .marks { stroke: var(--well); fill: none; }
 .ram { fill: var(--c2); } .io { fill: var(--c4); } .arm { fill: none; stroke: var(--ink2); } .screws { stroke: var(--ink3); stroke-linecap: round; stroke-width: 3 !important; }
 .fan .ring { fill: var(--well); stroke: var(--line2); } .fan .rotor path { fill: color-mix(in srgb, var(--ink) 13%, var(--plate)); } .fan .hub, .hub { fill: var(--raise); stroke: var(--line2); }
-.heat { stroke: none; } .heat.cpu { fill: var(--c1); } .heat.mem { fill: var(--c2); } .heat.gpu { fill: var(--c3); } .heat.io { fill: var(--c4); }
+.heat { stroke: none; } .heat.cpu { fill: var(--c1); } .heat.gpu { fill: var(--c3); } .heat.io { fill: var(--c4); }
 
 .board { flex: 1; min-height: 0; height: 100%; }
 .board .main { fill: color-mix(in srgb, var(--plate) 90%, var(--c1) 5%); stroke: var(--line2); }
@@ -124,9 +125,24 @@ th button:hover { color: var(--ink); } th[aria-sort] button { color: var(--ink);
 @container (min-height: 620px) { .hero { font-size: 104px; } .facts .fact2 b { font-size: 26px; } }
 @container (max-width: 460px) { .disk { grid-template-columns: minmax(0, 1fr) 92px 34px; } .disk .drive, .disk .chart { display: none; } .facts .opt { display: none; } }
 
-@media (prefers-reduced-motion: no-preference) { .core i, .meter i { transition: transform .4s var(--ease), width .4s var(--ease); } .heat, .ram, .io, .copper { transition: fill-opacity .5s, opacity .5s; } }
+@media (prefers-reduced-motion: no-preference) { .core i, .meter i { transition: transform .4s var(--ease), width .4s var(--ease); } .board .fill { transition: transform .6s var(--ease); } .heat, .ram, .io, .copper { transition: fill-opacity .5s, opacity .5s; } }
 ::view-transition-group(*) { animation-duration: .38s; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
-@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+/* Opening a section: the rest of the dashboard fades out completely, then the section grows. Closing: it shrinks back, then the rest returns. */
+.detail { view-transition-name: zoom; } #grid.away .sec { visibility: hidden; }
+[data-zoom] .sec, #grid.away .sec { view-transition-name: none !important; } [data-zoom] .sec.from { view-transition-name: zoom !important; }
+[data-zoom]::view-transition-old(*), [data-zoom]::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+[data-zoom]::view-transition-old(zoom), [data-zoom]::view-transition-new(zoom) { height: 100%; object-fit: none; object-position: 0 0; overflow: clip; border-radius: 4px; }
+[data-zoom=in]::view-transition-old(root) { z-index: 1; animation: vt-out .16s ease-out both; }
+[data-zoom=in]::view-transition-group(zoom) { animation-delay: .16s; animation-duration: .36s; }
+[data-zoom]::view-transition-image-pair(zoom) { background: var(--plate); border-radius: 4px; }
+[data-zoom=in]::view-transition-image-pair(zoom) { animation: vt-plate .06s linear .14s both; }
+[data-zoom=in]::view-transition-old(zoom) { animation: vt-out .08s linear .16s both; } [data-zoom=in]::view-transition-new(zoom) { animation: vt-in .16s ease-out .24s both; }
+[data-zoom=out]::view-transition-group(zoom) { animation-duration: .32s; }
+[data-zoom=out]::view-transition-image-pair(zoom) { animation: vt-plate .08s linear .3s reverse both; }
+[data-zoom=out]::view-transition-old(zoom) { animation: vt-out .1s linear .08s both; } [data-zoom=out]::view-transition-new(zoom) { animation: vt-in .12s ease-out .18s both; }
+[data-zoom=out]::view-transition-new(root) { animation: vt-in .18s ease-out .3s both; }
+@keyframes vt-out { to { opacity: 0; } } @keyframes vt-in { from { opacity: 0; } } @keyframes vt-plate { from { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-image-pair(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 
 /* stage: dashboard, opened section over it, settings beside it */
 body > * { visibility: hidden; } body.on > * { visibility: visible; }
