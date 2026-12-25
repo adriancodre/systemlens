@@ -1,0 +1,38 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace SystemLens;
+
+internal sealed class Settings
+{
+    /// <summary>Choices that only the interface cares about: palette, hidden sections, units.</summary>
+    public JsonObject Ui { get; set; } = [];
+    public int IntervalMs { get; set; } = 1000;
+    public bool CloseToTray { get; set; }
+    public bool AskForElevation { get; set; }
+    public bool Fullscreen { get; set; } = true;
+    public string? DisplayId { get; set; }
+    public int[]? Bounds { get; set; }
+    public bool Maximized { get; set; }
+
+    private static string File => Path.Combine(Log.Folder, "settings.json");
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    public static Settings Load()
+    {
+        try { if (System.IO.File.Exists(File)) return JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(File)) ?? new(); }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Once("settings", e); }
+        return new();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Log.Folder);
+            System.IO.File.WriteAllText(File + ".new", JsonSerializer.Serialize(this, Options));
+            System.IO.File.Move(File + ".new", File, true); // a power cut cannot leave half a file behind
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Once("settings", e); }
+    }
+}

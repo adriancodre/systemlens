@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+*.user
+artifacts/
+publish/
+*.log
+.claude/
+node_modules/
