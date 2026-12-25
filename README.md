@@ -4,31 +4,66 @@
 
 ![SystemLens dashboard](docs/screenshots/dashboard.png)
 
-SystemLens shows what a Windows PC is doing: processor, graphics, memory, drives, network, fans, voltages, programs and
-system errors on one screen. The motherboard in the middle is drawn from what is actually fitted in the machine, and
-each part lights up with its own load.
+SystemLens is a companion for the monitor beside you: a few very large figures you can read without turning your head all
+the way. How busy the processor and graphics card are and how warm, how full the memory and drives are, what the network
+is doing, and one line that says whether anything needs you. The motherboard is drawn from what is actually fitted in the
+machine, and each part lights up with its own load.
 
-*The screenshots show a made-up computer.*
+*The screenshots show a made-up computer and a made-up song.*
 
 ## Features
 
-- **Everything on one screen.** Load per core, clocks, temperatures, power, video memory, read and write speed for every
-  drive, download and upload, fan speeds, the busiest programs and the week's errors from the Windows log.
+- **Made for a glance.** Large figures that change calmly, slow, medium or fast as you like, and a status in plain words. A
+  quiet drawing beside each figure fills from 0 to 100 %. The figures sit on the side nearest to your main monitor.
+- **Three levels of detail,** on one slider. *Minimal* is figures and drawings. *Detailed* adds the load of every core and the
+  temperatures and voltages of the motherboard, small charts, the busiest program and the highest recent temperature. *Everything*
+  adds clocks, temperatures, power, video memory, read and write speed for every drive, download and upload, fan speeds, voltages, the
+  busiest programs and the week's errors from the Windows log.
 - **Click any section** for a full-size view with 15 minutes of history, lowest and highest values, and specifications.
 - **Hide what you do not need.** The remaining sections rearrange themselves to fill the screen.
 - **Twelve palettes,** from quiet titanium to lime, blaze orange and a light papaya, plus one you build yourself.
+- **Technical backgrounds.** Signal paths, a lens, contour lines or plain soft light, drawn once across the screen, or a fine texture:
+  isometric grid, circuit board, honeycomb, perforated steel or carbon fiber.
+- **Made for games too.** The frame rate and its *1 % low* appear while a game runs, counted by Windows itself: nothing is
+  loaded into the game. This needs administrator access.
+- **Monitor brightness** from the settings, on monitors that accept it over the video cable (DDC/CI). On Auto it learns
+  from the slider what you like at each hour, at the desk and in games, and moves there slowly. The ring in the top bar shows where
+  the monitor is; press it to turn Auto on or off, and the percentage for the slider.
+- **Knows the game you play.** Its cover and frame rate appear beside the graphics figures, and a click opens a page in the colors
+  of the game. Pictures come from the disk when Steam has them there; otherwise the public Steam store is asked by the name of the
+  game. You can turn that off. Counting frames needs administrator access.
+- **Sound meters** in the manner of nineties hi-fi: two needles behind warmly lit glass, or a fluorescent spectrum of 24 bands with
+  six displays, among them dots, held peaks, twelve bands with the total level, and rain. They open by themselves when Spotify or
+  TIDAL plays and no game runs, or from the button in the top bar. The cover, title and artist appear beside them, and the keys on the
+  front go to the previous or next song and pause it; held down they run through the song, and a touch on its line goes to that place.
+  A click on the meters fills the screen with them, below a player of the same line with the song on its display, keys, and a knob for
+  the volume of Windows. While music plays, the main screen shows the song with a small meter under the motherboard. SystemLens
+  listens to the player only while a meter is on the screen and only to measure it: nothing is recorded or sent. 0 dB is a full-scale
+  tone.
+- **More about the song.** With TIDAL, its quality, such as 24-bit 44.1kHz, comes from the end of TIDAL's own player log, and a sharper
+  cover from the pictures TIDAL has already stored, when the right one is there. Both are only read, on your computer. **Lyrics** follow
+  the song when you turn them on: then its title, artist, album and length are sent to [LRCLIB](https://lrclib.net/), a public library.
+  Not every song is there.
+- **Wakes the touch screen.** Some touch monitors stop answering after sleep until their USB cable is pulled. SystemLens can restart
+  just that USB port instead, after every sleep or from the settings. It is off at first and needs administrator access.
 - **Made for a second monitor.** It opens full screen where you left it, returns there after sleep, and minimizes with a
-  click or `Ctrl+M`.
+  click or `Ctrl+M`. It stays out of the taskbar: the small icon next to the clock shows and hides it.
 - **Works with what it finds.** A machine without a sensor simply does not show that reading. If your board has no names
   for its fan connectors, open **Cooling** and click a name to change it.
-- **Private.** No account and no telemetry. The only network traffic is a ping to your own router.
+- **Tells you about new versions.** When it opens, it asks GitHub for the latest version number and shows a link if there is
+  a newer one. It never downloads anything by itself, and you can turn the check off in the settings.
+- **Private.** No account and no telemetry. Apart from that check, the game pictures and the lyrics you turn on, the only network traffic is a ping to your own router.
 - **English and Romanian.**
 
 | Processor | Motherboard | Storage |
 | --- | --- | --- |
 | ![Processor](docs/screenshots/processor.png) | ![Motherboard](docs/screenshots/motherboard.png) | ![Storage](docs/screenshots/storage.png) |
-| **Launch** | **Settings** | **Fewer sections** |
-| ![Launch screen](docs/screenshots/launch.png) | ![Settings](docs/screenshots/settings.png) | ![Fewer sections](docs/screenshots/fewer-sections.png) |
+| **Launch** | **Settings** | **Everything on one screen** |
+| ![Launch screen](docs/screenshots/launch.png) | ![Settings](docs/screenshots/settings.png) | ![Everything on one screen](docs/screenshots/everything.png) |
+
+| With music | The whole screen, spectrum | The whole screen, needles |
+| --- | --- | --- |
+| ![The song with its lyrics and a meter](docs/screenshots/music.png) | ![A player above a fluorescent spectrum](docs/screenshots/player.png) | ![A player above two needles](docs/screenshots/player-needles.png) |
 
 ![Palettes](docs/screenshots/palettes.png)
 
@@ -97,4 +132,5 @@ copy `js/lang-ro.js` and register it in `js/util.js` and `js/settings.js`.
 
 ## License
 
-[MIT](LICENSE). Third-party components are listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+[MIT](LICENSE). Third-party components are listed in [THIRD-PARTY.md](THIRD-PARTY.md). SystemLens is not affiliated with Spotify,
+TIDAL, Steam or any other company named here.

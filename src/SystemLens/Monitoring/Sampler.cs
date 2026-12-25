@@ -28,6 +28,7 @@ internal sealed class Sampler : IDisposable
     private readonly List<(long Time, Dictionary<string, float> Values)> _history = [];
     private readonly CancellationTokenSource _stop = new();
     private readonly ManualResetEventSlim _wake = new();
+    private readonly FrameCounter _frames = new();
     private PdhQuery? _counters, _gpuCounters;
     private volatile List<EventRow> _events = [];
     private Dictionary<int, float> _gpuByProcess = [];
@@ -62,6 +63,7 @@ internal sealed class Sampler : IDisposable
                 return count == 1 ? "1 drive" : $"{count} drives";
             });
             Step("Network", () => { _nets.Refresh(); return _nets.Read().FirstOrDefault()?.Adapter ?? ""; });
+            _frames.Start();
             Take(); // primes every counter that needs two readings
             Thread.Sleep(350);
         }
@@ -132,6 +134,7 @@ internal sealed class Sampler : IDisposable
         x.Events = _events;
         if (_tick++ % 2 == 0) GpuByProcess(x);
         foreach (var gpu in x.Gpus) gpu.Engines = [.. gpu.Engines.OrderByDescending(e => e.Value).Take(8)];
+        x.Game = _frames.Read(x.Gpus.Max(g => g.Load) ?? 0, _gpuByProcess);
         x.Activity.Top = _processes.Read(_gpuByProcess, _vramByProcess, 25);
         (x.Activity.Processes, x.Activity.Threads, x.Activity.Handles) = (_processes.Processes, _processes.Threads, _processes.Handles);
         x.Activity.TcpConnections = _nets.TcpConnections;
@@ -209,6 +212,7 @@ internal sealed class Sampler : IDisposable
         var s = new Dictionary<string, float>();
         void Add(string key, double? value) { if (value is { } v && double.IsFinite(v)) s[key] = MathF.Round((float)v, 1); }
         Add("cpu", x.Cpu.Load); Add("cpuT", x.Cpu.Temp); Add("cpuP", x.Cpu.Power); Add("cpuC", x.Cpu.Clock);
+        Add("fps", x.Game?.Fps);
         if (x.Memory.Total > 0) Add("mem", x.Memory.Used / x.Memory.Total * 100);
         for (var i = 0; i < x.Gpus.Count; i++)
         {
@@ -236,6 +240,7 @@ internal sealed class Sampler : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
+        _frames.Dispose();
         _hardware.Dispose();
         _disks.Dispose();
         _counters?.Dispose();

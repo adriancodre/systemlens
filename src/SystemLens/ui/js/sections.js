@@ -28,7 +28,7 @@ export const SECTIONS = [
 
   { id: 'processes', title: 'Processes', weight: 2.7, col: 0, build(root, m, ctx) {
     const cols = [['cpu', 'CPU'], ['memory', 'Memory'], ['io', 'I/O'], ['gpu', 'GPU']]; let sort = ctx.sort ?? 'cpu', last;
-    const heads = cols.map(([k, t]) => h('th', { 'aria-sort': k === sort ? 'descending' : null }, h('button', { text: t, title: `Sort by ${t}`, onclick: e => { e.stopPropagation(); sort = ctx.sort = k; heads.forEach((q, i) => cols[i][0] === k ? q.setAttribute('aria-sort', 'descending') : q.removeAttribute('aria-sort')); draw(last); } })));
+    const heads = cols.map(([k, t]) => h('th', { 'aria-sort': k === sort ? 'descending' : null }, h('button', { text: t, 'aria-label': `Sort by ${t}`, onclick: e => { e.stopPropagation(); sort = ctx.sort = k; heads.forEach((q, i) => cols[i][0] === k ? q.setAttribute('aria-sort', 'descending') : q.removeAttribute('aria-sort')); draw(last); } })));
     const body = h('tbody'); root.append(h('div', { class: 'procs' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { text: 'Program' }), heads)), body)));
     const rows = [];
     function draw(x) {
@@ -60,11 +60,11 @@ export const SECTIONS = [
     root.append(h('div', { class: 'head' }, H.el, h('div', { class: 'facts' }, T.el, S.el, C.el, P.el)), chart.el, vram, art?.el ?? '');
     return y => { const g = y.gpus.find(q => q.id === g0.id) ?? y.gpus[0]; if (!g) return; H.set(num(g.load), '%'); T.set(temp(g.temp), level('gpu', g.temp)); S.set(temp(g.hotSpot), level('hot', g.hotSpot)); C.set(ghz(g.clock)); P.set(watt(g.power)); art?.update(g);
       show(vram, g.vramUsed != null); M.set(g.vramUsed / g.vramTotal * 100); set(vt, g.vramTotal ? `${bytes(g.vramUsed)} of ${bytes(g.vramTotal, 0)}` : bytes(g.vramUsed)); };
-  }, shape: x => x.gpus.map(g => g.id).join(), sub: (m, x) => discrete(x)?.name ?? '' },
+  }, shape: x => x.gpus.map(g => g.id).join(), sub: (m, x) => (x.game?.fps ? `${num(x.game.fps)} FPS, ` : '') + (discrete(x)?.name ?? '') },
 
   { id: 'network', title: 'Network', weight: 1.9, col: 2, available: x => x.nets.length > 0, build(root, m, ctx, x) {
     const n0 = primaryNet(x), d = h('b'), u = h('b'), l = h('b'), lat = h('span');
-    const chart = new Chart([{ key: `n:${n0.id}:d`, color: 'c4', label: 'Download' }, { key: `n:${n0.id}:u`, color: 'c4b', label: 'Upload', down: true }], { bytes: true, floor: 131072, format: netRate });
+    const chart = new Chart([{ key: `n:${n0.id}:d`, color: 'dn', label: 'Download' }, { key: `n:${n0.id}:u`, color: 'up', label: 'Upload', down: true }], { bytes: true, max: n0.linkSpeed / 8 || undefined, floor: 131072, format: netRate });   // the full height is the speed of the link
     root.append(h('div', { class: 'duo' }, h('div', { class: 'fact2' }, h('span', { text: 'Download' }), d), h('div', { class: 'fact2' }, h('span', { text: 'Upload' }), u), h('div', { class: 'fact2 right' }, lat, l)), chart.el);
     return y => { const n = y.nets.find(q => q.id === n0.id); if (!n) return; big(d, netRate(n.down)); big(u, netRate(n.up)); set(l, link(n.linkSpeed)); set(lat, n.gatewayLatency != null ? `Router ${n.gatewayLatency < 1 ? 'under 1' : Math.round(n.gatewayLatency)} ms` : 'Link'); };
   }, shape: x => primaryNet(x)?.id + x.nets.length, sub: (m, x) => primaryNet(x)?.adapter ?? '' },

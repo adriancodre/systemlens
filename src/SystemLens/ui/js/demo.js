@@ -17,6 +17,10 @@ const MACHINES = {
     dimmSlots: 2, dimms: [{ slot: 'Controller0-DIMM0', bank: 'BANK 0', maker: 'SK Hynix', part: 'HMCG88', size: 32 * GB, speed: 5600, type: 'DDR5' }], expansionSlots: [], usedSlots: [], displays: [{ id: 'a', name: 'Built-in', width: 2560, height: 1600, hz: 165, primary: true }], gpuDrivers: {}, elevated: false, sensorDriver: false,
   },
 };
+// An invented song with invented words.
+const SLEEVE = `<svg xmlns='http://www.w3.org/2000/svg' width='640' height='640'><defs><linearGradient id='a' x2='0' y2='1'><stop stop-color='#1d1440'/><stop offset='.6' stop-color='#b8386a'/><stop offset='1' stop-color='#f59a4a'/></linearGradient></defs><rect width='640' height='640' fill='url(#a)'/><circle cx='320' cy='380' r='150' fill='#ffd58a'/>${[0, 1, 2, 3, 4, 5].map(i => `<rect y='${392 + i * 28}' width='640' height='${6 + i * 3}' fill='#7a2352'/>`).join('')}<path d='M0 540L150 430 260 510 400 410 640 560V640H0z' fill='#140c2c'/></svg>`;
+export const song = cover => ({ key: 'demo', title: 'Lights Along the Coast', artist: 'The Paper Lanterns', album: 'Slow Weather', playing: true, position: 61000, duration: 227000, sure: true, back: true, ahead: true, seek: true, quality: '24-bit 44.1kHz', cover: cover || 'data:image/svg+xml,' + encodeURIComponent(SLEEVE), since: performance.now() });
+export const words = { state: 'found', timed: true, lines: ['We left the harbour with the engine low', 'A row of windows and a single glow', 'The radio was counting down the miles', '', 'And every light along the coast', 'Was turning slowly like a ghost', 'We kept the heading, kept the tone', 'And let the water take us home', '', 'The morning found us on the northern side'].map((text, i) => ({ at: 40000 + i * 4600, text })) };
 export const machine = kind => MACHINES[kind] ?? MACHINES.desktop;
 
 export function sample(kind, now) {
@@ -38,7 +42,8 @@ export function sample(kind, now) {
     activity: { processes: 312, threads: 5184, handles: 158200, tcpConnections: 146, uptimeSeconds: 214000 + t % 1e5, top: [P('blender', 1, 11.8, 3.1, 2e6, 41), P('chrome', 28, 4.2, 3.6, 9e5, 6), P('Code', 14, 2.1, 1.9, 4e5, 2), P('dwm', 1, 1.3, .21, 0, 5), P('claude', 9, 1.2, 1.1, 2e5, 1), P('docker', 6, .9, 1.4, 1e6, 0), P('Spotify', 5, .5, .42, 5e4, 1), P('steam', 7, .3, .38, 3e5, 0), P('MsMpEng', 1, .3, .31, 7e5, 0), P('explorer', 2, .2, .28, 0, 0), P('SystemLens', 6, .3, .19, 0, 1), P('OneDrive', 1, .1, .16, 2e4, 0), P('System', 1, .4, .02, 6e5, 0), P('postgres', 8, .1, .24, 1e5, 0)] },
     events: [{ time: now - 3.1e6, source: 'Disk', id: 51, level: 'Error', count: 1, message: 'An error was detected on device during a paging operation.' }, { time: now - 5.2e7, source: 'Service Control Manager', id: 7031, level: 'Error', count: 3, message: 'The Print Spooler service terminated unexpectedly.' }, { time: now - 9.6e7, source: 'Microsoft-Windows-DNS-Client', id: 1014, level: 'Error', count: 12, message: 'Name resolution timed out after none of the configured servers responded.' }, { time: now - 2.6e8, source: 'Microsoft-Windows-Kernel-Power', id: 41, level: 'Critical', count: 1, message: 'The system rebooted without cleanly shutting down first.' }],
   };
-  x.series = { cpu: load, mem: used / total * 100, g0: gpus[0].load, 'n:n:d': down, 'n:n:u': up, ...(cpuT ? { cpuT, cpuP: x.cpu.power, cpuC: x.cpu.clock, g0T: gpus[0].temp, g0P: gpus[0].power, g0V: gpus[0].vramUsed } : {}) };
+  const game = new URLSearchParams(location.search).get('game'); if (game) x.game = { name: game, key: 'demo', fps: Math.round(wob(96, 141, t, 17)), low: Math.round(wob(74, 88, t, 29)) };
+  x.series = { cpu: load, mem: used / total * 100, g0: gpus[0].load, 'n:n:d': down, 'n:n:u': up, ...(x.game ? { fps: x.game.fps } : {}), ...(cpuT ? { cpuT, cpuP: x.cpu.power, cpuC: x.cpu.clock, g0T: gpus[0].temp, g0P: gpus[0].power, g0V: gpus[0].vramUsed } : {}) };
   for (const d of disks) { x.series[`d${d.id}r`] = d.read; x.series[`d${d.id}w`] = d.write; x.series[`d${d.id}T`] = d.temp; }
   x.gpus.forEach((g, i) => g.fans.forEach((f, j) => { x.series[`g${i}F${j}`] = f.value; }));
   for (const q of x.board.fans) x.series['f:' + q.name] = q.value;

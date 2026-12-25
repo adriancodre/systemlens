@@ -5,12 +5,11 @@ const shade = v => .10 + Math.min(1, Math.max(0, v / 100)) * .75;   // load -> f
 
 export function aperture(size = 24, open = .42) {
   // Six-blade iris: each blade edge runs from the rim to the corner of the opening.
-  const R = 11, r = R * open, p = (a, q) => [12 + Math.cos(a) * q, 12 + Math.sin(a) * q].map(v => v.toFixed(2)).join(' ');
-  let d = '';
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; d += `M${p(a, r)}L${p(a + 1.12, R)}`; }
-  const hexagon = Array.from({ length: 6 }, (_, i) => p(i * Math.PI / 3, r)).join('L');
-  return s('svg', { viewBox: '0 0 24 24', width: size, height: size, class: 'aperture', 'aria-hidden': 'true' },
-    s('circle', { cx: 12, cy: 12, r: R }), s('path', { d: d + `M${hexagon}Z` }));
+  const R = 11, p = (a, q) => [12 + Math.cos(a) * q, 12 + Math.sin(a) * q].map(v => v.toFixed(2)).join(' ');
+  const shape = o => { const r = R * o; let d = ''; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; d += `M${p(a, r)}L${p(a + 1.12, R)}`; } return d + `M${Array.from({ length: 6 }, (_, i) => p(i * Math.PI / 3, r)).join('L')}Z`; };
+  const blades = s('path', { d: shape(open) }), svg = s('svg', { viewBox: '0 0 24 24', width: size, height: size, class: 'aperture', 'aria-hidden': 'true' }, s('circle', { cx: 12, cy: 12, r: R }), blades);
+  svg.openTo = o => css(blades, 'd', `path("${shape(o)}")`);
+  return svg;
 }
 
 export function fan(cx, cy, r, blades = 9) {

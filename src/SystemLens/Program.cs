@@ -6,7 +6,7 @@ namespace SystemLens;
 
 internal static class Program
 {
-    public static readonly uint ShowMessage = Native.RegisterWindowMessageW("SystemLens.Show");
+    public static readonly uint ShowMessage = Native.RegisterWindowMessageW(Log.Copy + ".Show");
 
     [STAThread]
     private static int Main(string[] args)
@@ -24,13 +24,13 @@ internal static class Program
 
         Mutex? mutex = null;
         var first = false;
-        try { mutex = new Mutex(true, @"Local\SystemLens.Instance", out first); } catch (UnauthorizedAccessException) { } // held by an elevated copy
+        try { mutex = new Mutex(true, @"Local\" + Log.Copy + ".Instance", out first); } catch (UnauthorizedAccessException) { } // held by an elevated copy
         using (mutex)
         {
             if (!first)
             {
                 Native.AllowSetForegroundWindow(-1);
-                Native.PostMessageW(0xffff, ShowMessage, 0, 0);
+                Native.EnumWindows((window, _) => { Native.PostMessageW(window, ShowMessage, 0, 0); return true; }, 0); // a broadcast skips windows without a taskbar button
                 return 0;
             }
             if (settings.AskForElevation && !autostart && !MachineReader.IsElevated && Elevate()) return 0;

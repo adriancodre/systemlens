@@ -142,6 +142,23 @@ internal sealed class HardwareReader : IDisposable
         return gpu;
     }
 
+    /// <summary>
+    /// ASUS wires its Nuvoton chips the same way on every recent board, but the sensor library only names the models it knows.
+    /// For the others these inputs would be bare numbers. A supply rail is only believed when the result is near its own value.
+    /// </summary>
+    private static Reading? Asus(ISensor s)
+    {
+        if (!s.Name.Contains('#') || !Regex.IsMatch(s.Hardware.Name, "NCT67(9[689]|01)") || s.Hardware.Parent?.Name.Contains("ASUS", StringComparison.OrdinalIgnoreCase) != true) return null;
+        Reading Scaled(string name, float k) => ToReading(s) is var r ? new(name, R(r.Value * k), r.Min is { } a ? R(a * k) : null, r.Max is { } b ? R(b * k) : null) : null!;
+        return (s.SensorType, s.Index) switch
+        {
+            (SensorType.Voltage, 1) when s.Value * 5 is > 4.4f and < 5.6f => Scaled("+5V", 5),
+            (SensorType.Voltage, 4) when s.Value * 12 is > 10.6f and < 13.4f => Scaled("+12V", 12),
+            (SensorType.Fan or SensorType.Control, 1) => Scaled("CPU Fan", 1),
+            _ => null,
+        };
+    }
+
     private void Board(BoardSample board, List<ISensor> all)
     {
         // Unconnected inputs read as fixed nonsense (-60, 0, 127), and every connector without a fan reads 0 rpm.
@@ -150,10 +167,10 @@ internal sealed class HardwareReader : IDisposable
         {
             var id = fan.Identifier.ToString();
             if (fan.Value > 0) _spun.Add(id);
-            if (_spun.Contains(id)) board.Fans.Add(ToReading(fan));
+            if (_spun.Contains(id)) board.Fans.Add(Asus(fan) ?? ToReading(fan));
         }
-        board.FanDuty.AddRange(All(all, SensorType.Control, s => board.Fans.Any(f => f.Name == s.Name)));
-        board.Voltages.AddRange(All(all, SensorType.Voltage, s => s.Value > .2f && !Regex.IsMatch(s.Name, @"^Voltage #\d+$")));
+        board.FanDuty.AddRange(all.Where(s => s.SensorType == SensorType.Control && Ok(s)).Select(s => Asus(s) ?? ToReading(s)).Where(c => board.Fans.Any(f => f.Name == c.Name)));
+        board.Voltages.AddRange(all.Where(s => s.SensorType == SensorType.Voltage && s.Value > .2f && float.IsFinite(s.Value.Value)).Select(s => Asus(s) ?? ToReading(s)).Where(v => !Regex.IsMatch(v.Name, @"^Voltage #\d+$")));
     }
 
     private static BatterySample? Battery(List<ISensor> all)

@@ -2,6 +2,8 @@ import * as ro from './lang-ro.js';
 export const prefs = { fahrenheit: false, bits: false, lang: 'en', names: {} };
 /** Many boards have no names for their fan connectors, so the user can give them one. */
 export const named = n => prefs.names?.[n] || n;
+/** A numbered sensor says nothing about what it measures. */
+export const nameless = n => /^(temperature|temp|sensor|thermal zone)\s*#?\s*\w{0,5}$/i.test(named(n));
 
 // The interface is written in English. Another language is one file with a word list and a few patterns.
 const LANGS = { ro };

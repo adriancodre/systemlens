@@ -27,14 +27,32 @@ internal sealed class MainForm : Form
     private readonly List<string> _early = [];   // messages produced before the page is listening
     private bool _pageReady, _sampling, _moving, _exiting;
     private volatile bool _awake = true;
+    private CancellationTokenSource? _updateCheck;
+    private Version? _newer;
+    private readonly Dimmer _dimmer;
+    private readonly PlayWatch _play = new();
+    private readonly SoundWatch _sound;
+    private readonly NowPlaying _music;
+    private Song? _song;
+    private int _songArt;
+    private bool _wantLyrics;
+    private CancellationTokenSource? _lyrics;
+    private long _lastPlay;
+    private Art? _art;
+    private string? _artKey;
+    private int _artTurn;
 
     public MainForm(Settings settings, bool autostart)
     {
         (_settings, _autostart) = (settings, autostart);
+        _dimmer = new Dimmer(settings, all => { if (all) SendWindow(); SendLight(); });
+        _music = new NowPlaying((song, art) => { try { if (IsHandleCreated) BeginInvoke(() => ShowSong(song, art)); } catch (InvalidOperationException) { } }, name => _sound!.Reported = name);
+        _sound = new SoundWatch(player => { _music!.Player = player; Post(new { type = "music", player = player ?? "" }); }, x => Post(new { type = "vu", l = MathF.Round(x.Left, 4), r = MathF.Round(x.Right, 4), p = MathF.Round(x.Peak, 3), bands = x.Bands }), x => Post(new { type = "volume", level = x }));
         Text = "SystemLens";
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.Manual;
         MinimumSize = new Size(480, 480);
+        ShowInTaskbar = false; // it lives next to the clock
         BackColor = Background();
         _web.DefaultBackgroundColor = BackColor;
         using (var icon = typeof(MainForm).Assembly.GetManifestResourceStream("systemlens.ico")!) Icon = new Icon(icon);
@@ -47,13 +65,18 @@ internal sealed class MainForm : Form
         (_tray.Icon, _tray.Text, _tray.ContextMenuStrip, _tray.Visible) = (Icon, "SystemLens", menu, true);
         _tray.MouseClick += (_, e) => { if (e.Button != MouseButtons.Left) return; if (Visible && WindowState != FormWindowState.Minimized) WindowState = FormWindowState.Minimized; else Reveal(); };
 
-        _displayTimer.Tick += (_, _) => { _displayTimer.Stop(); Place(); SendWindow(); };
+        _displayTimer.Tick += (_, _) => { _displayTimer.Stop(); Place(); SendWindow(); FindLight(true); };
         SystemEvents.DisplaySettingsChanged += DisplaysChanged;
+        SystemEvents.PowerModeChanged += PowerChanged;
 
         _sampler.IntervalMs = Math.Clamp(settings.IntervalMs, 500, 10000);
         _sampler.Progress += (step, found) => Post(new { type = "step", step, found });
         _sampler.Ready += () => { _sampling = true; Post(new { type = "ready", machine = _sampler.Machine, history = _sampler.ReadHistory() }); };
-        _sampler.Sampled += x => { if (_awake) Post(new { type = "tick", data = x }); };
+        _sampler.Sampled += x =>
+        {
+            if (_awake) Post(new { type = "tick", data = x });
+            try { if (IsHandleCreated) BeginInvoke(() => { if (!IsDisposed) WatchPlay(x); }); } catch (InvalidOperationException) { } // closing
+        };
         Place();
     }
 
@@ -116,18 +139,26 @@ internal sealed class MainForm : Form
         _settings.Save();
     }
 
+    private async void PowerChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode != PowerModes.Resume || !_settings.RestartTouch || !MachineReader.IsElevated) return;
+        await Task.Delay(4000);   // the ports come back one after another
+        await Task.Run(() => TouchScreen.RestartAllAsync(TimeSpan.FromSeconds(30)));
+    }
+
     private void DisplaysChanged(object? sender, EventArgs e)
     {
         // Monitors come back one at a time after sleep; wait until the list settles before moving.
         if (IsHandleCreated) BeginInvoke(() => { _displayTimer.Stop(); _displayTimer.Start(); });
     }
 
-    protected override void OnResizeEnd(EventArgs e) { base.OnResizeEnd(e); Remember(); }
+    protected override void OnResizeEnd(EventArgs e) { base.OnResizeEnd(e); Remember(); FindLight(); }
 
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
         if (!IsHandleCreated) return;
+        if (WindowState == FormWindowState.Minimized) Native.SetWindowPos(Handle, 0, -32000, -32000, 0, 0, 0x15); // else Windows parks a small title bar on the desktop
         SetAwake(WindowState != FormWindowState.Minimized && Visible);
         if (!_moving && !_settings.Fullscreen && WindowState != FormWindowState.Minimized && (WindowState == FormWindowState.Maximized) != _settings.Maximized) Remember();
     }
@@ -138,7 +169,7 @@ internal sealed class MainForm : Form
     private async void SetAwake(bool awake)
     {
         if (_awake == awake || _web.CoreWebView2 is not { } core) return;
-        _awake = awake;
+        _awake = _sound.Awake = awake;
         try
         {
             if (awake)
@@ -179,7 +210,13 @@ internal sealed class MainForm : Form
         if (_settings.CloseToTray && !_exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; }
         Remember();
         SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
+        SystemEvents.PowerModeChanged -= PowerChanged;
         _tray.Visible = false;
+        _updateCheck?.Cancel();
+        _dimmer.Close();
+        _sound.Dispose();
+        _music.Dispose();
+        _lyrics?.Cancel();
         _sampler.Dispose();
         base.OnFormClosing(e);
     }
@@ -190,6 +227,7 @@ internal sealed class MainForm : Form
     {
         base.OnLoad(e);
         _sampler.Start();
+        CheckForUpdates();
         try
         {
             // An elevated browser process cannot share its data folder with a normal one.
@@ -217,8 +255,8 @@ internal sealed class MainForm : Form
         core.WebResourceRequested += (_, r) =>
         {
             var path = new Uri(r.Request.Uri).AbsolutePath.TrimStart('/');
-            var stream = typeof(MainForm).Assembly.GetManifestResourceStream("ui/" + (path.Length == 0 ? "index.html" : path));
-            var type = Path.GetExtension(path) switch { ".js" => "text/javascript", ".css" => "text/css", ".woff2" => "font/woff2", _ => "text/html" };
+            var stream = Picture(path) ?? typeof(MainForm).Assembly.GetManifestResourceStream("ui/" + (path.Length == 0 ? "index.html" : path));
+            var type = Path.GetExtension(path) switch { ".js" => "text/javascript", ".css" => "text/css", ".woff2" => "font/woff2", "" when path.EndsWith("/logo") => "image/png", "" when path.StartsWith("game/") || path.StartsWith("song/") => "image/jpeg", _ => "text/html" };
             r.Response = stream is null ? core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "") : core.Environment.CreateWebResourceResponse(stream, 200, "OK", $"Content-Type: {type}; charset=utf-8\nCache-Control: no-store");
         };
         core.NavigationStarting += (_, n) => n.Cancel = !n.Uri.StartsWith(Origin + "/", StringComparison.Ordinal);
@@ -244,11 +282,88 @@ internal sealed class MainForm : Form
         catch (InvalidOperationException) { } // the window closed between the check and the call
     }
 
+    private static string Version_ => Application.ProductVersion.Split('+', '-')[0];
+
+    private async void CheckForUpdates()
+    {
+        _updateCheck?.Cancel();
+        _newer = null;
+        if (!_settings.CheckForUpdates) return;
+        var check = _updateCheck = new CancellationTokenSource();
+        var newer = await Updates.FindAsync(Version.Parse(Version_), check.Token);
+        if (check.IsCancellationRequested || newer is null) return;
+        _newer = newer;
+        SendWindow();
+    }
+
+    /// <summary>The window may be on another monitor now, or this one may have changed by itself.</summary>
+    private void FindLight(bool again = false)
+    {
+        if (IsHandleCreated && WindowState != FormWindowState.Minimized) _dimmer.Attach(Brightness.MonitorOf(Handle), MachineReader.StableId(Screen.FromControl(this).DeviceName), again);
+    }
+
+    private void SendLight() => Post(new { type = "light", value = _dimmer.Light, dimmed = _dimmer.PageLight });
+
+    /// <summary>The second monitor should not shine next to a game, nor in a dark room.</summary>
+    private void WatchPlay(Snapshot x)
+    {
+        var playing = _play.Update(x.Game is not null, x.Gpus.Max(g => g.Load) ?? 0, _lastPlay == 0 ? 1 : (x.Time - _lastPlay) / 1000.0);
+        _lastPlay = x.Time;
+        if (x.Game is { } game && game.Key != _artKey) FindArt(game);
+        _dimmer.Update(playing);
+    }
+
+    private void ShowSong(Song? song, int art)
+    {
+        if (IsDisposed) return;
+        var other = song?.Key != _song?.Key || song?.Duration != _song?.Duration;
+        (_song, _songArt) = (song, art);
+        Post(new { type = "song", song, cover = art > 0 ? $"song/{art}/cover" : null });
+        if (other) FindLyrics();
+    }
+
+    private async void FindLyrics()
+    {
+        _lyrics?.Cancel();
+        if (!_wantLyrics || _song is not { } song) return;
+        var ask = _lyrics = new CancellationTokenSource();
+        var sheet = await Task.Run(() => Lyrics.FindAsync(song, ask.Token));
+        if (!ask.IsCancellationRequested && !IsDisposed) Post(new { type = "lyrics", key = song.Key, sheet });
+    }
+
+    private async void FindArt(GameSample game)
+    {
+        (_artKey, _art) = (game.Key, null);
+        var turn = ++_artTurn;
+        if (game.Installed is not { } installed) return;
+        var online = _settings.GamePictures;
+        var art = await Task.Run(() => GameArt.FindAsync(installed, online, CancellationToken.None));
+        if (turn != _artTurn || IsDisposed) return;
+        _art = art;
+        SendArt();
+    }
+
+    private void SendArt()
+    {
+        string? At(string? file, string name) => file is null ? null : $"game/{_artTurn}/{name}";
+        if (_artKey is not null) Post(new { type = "art", key = _artKey, hero = At(_art?.Hero, "hero"), cover = At(_art?.Cover, "cover"), logo = At(_art?.Logo, "logo") });
+    }
+
+    /// <summary>The page can only ask for the pictures of the game that runs, never for a file by its path.</summary>
+    private Stream? Picture(string path)
+    {
+        if (path == $"song/{_songArt}/cover") return _music.Cover is { } cover ? new MemoryStream(cover) : null;
+        var file = path.StartsWith("game/", StringComparison.Ordinal) ? Path.GetFileName(path) switch { "hero" => _art?.Hero, "cover" => _art?.Cover, "logo" => _art?.Logo, _ => null } : null;
+        try { return file is null ? null : new MemoryStream(File.ReadAllBytes(file)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Once("picture", e); return null; }
+    }
+
     private void SendWindow() => Post(new
     {
         type = "window", fullscreen = _settings.Fullscreen, displays = MachineReader.Displays(), display = MachineReader.StableId(Screen.FromControl(this).DeviceName),
         autostart = Autostart.Enabled, installed = Autostart.Installed, elevated = MachineReader.IsElevated, sensorDriver = MachineReader.SensorDriverInstalled(),
-        interval = _settings.IntervalMs, closeToTray = _settings.CloseToTray, askForElevation = _settings.AskForElevation, version = Application.ProductVersion.Split('+')[0],
+        interval = _settings.IntervalMs, closeToTray = _settings.CloseToTray, askForElevation = _settings.AskForElevation, version = Version_,
+        checkForUpdates = _settings.CheckForUpdates, newer = _newer?.ToString(), brightness = _dimmer.Wanted, lightAuto = _settings.LightLearns, restartTouch = _settings.RestartTouch, touch = MachineReader.IsElevated && TouchScreen.Find().Count > 0, gamePictures = _settings.GamePictures,
     });
 
     private async void Handle_(string json)
@@ -262,20 +377,41 @@ internal sealed class MainForm : Form
                 _early.Clear();
                 var reload = _pageReady;
                 _pageReady = true;
+                _sound.Watched = false;
+                if (!reload) { _sound.Start(); _music.Start(); }
                 _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "settings", ui = _settings.Ui }, Json));
                 foreach (var text in early) _web.CoreWebView2.PostWebMessageAsJson(text);
                 if (reload && _sampling) Post(new { type = "ready", machine = _sampler.Machine, history = _sampler.ReadHistory() });
+                SendArt();
                 SendWindow();
+                SendLight();
+                FindLight();
                 break;
             case "ui" when value is JsonObject ui: _settings.Ui = (JsonObject)ui.DeepClone(); BackColor = Background(); _settings.Save(); break;
             case "minimize": WindowState = FormWindowState.Minimized; break;
             case "close": Close(); break;
             case "fullscreen": Remember(); _settings.Fullscreen = !_settings.Fullscreen; Place(); Remember(); SendWindow(); break;
-            case "display" when (string?)value is { } id: _settings.DisplayId = id; _settings.Bounds = null; Place(); _settings.Save(); SendWindow(); break;
+            case "display" when (string?)value is { } id: _settings.DisplayId = id; _settings.Bounds = null; Place(); _settings.Save(); SendWindow(); FindLight(); break;
+            case "lightAuto": _settings.LightLearns = (bool?)value ?? true; _settings.Save(); SendWindow(); break;
+            case "restartTouch": _settings.RestartTouch = (bool?)value ?? false; _settings.Save(); SendWindow(); break;
+            case "touchNow":
+                var touched = await Task.Run(() => TouchScreen.RestartAllAsync(TimeSpan.Zero));
+                Post(new { type = "toast", text = touched > 0 ? "The touch screen was restarted" : "The touch screen could not be restarted" });
+                break;
+            case "vu" when value is not null: _sound.Bands = (string?)value == "bands"; _sound.Watched = (string?)value != ""; break;   // bands, level or nothing
+            case "volume" when value is not null && double.TryParse(value.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var turned): _sound.Volume = (int)Math.Round(turned); break;
+            case "seek" when value is not null && double.TryParse(value.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var place): _ = _music!.SeekAsync((long)place); break;
+            case "player" when (string?)value is { } button: _ = _music!.PressAsync(button); break;
+            case "lyrics" when value is not null: _wantLyrics = (bool)value; FindLyrics(); break;
+            case "lightForget": _dimmer.Forget(); break;
+            case "gamePictures": _settings.GamePictures = (bool?)value ?? true; _settings.Save(); _artKey = null; SendWindow(); break;
+            case "readBrightness": FindLight(); break;
+            case "brightness" when value is not null: _dimmer.Hand((int)value); break;
             case "interval" when value is not null: _sampler.IntervalMs = _settings.IntervalMs = Math.Clamp((int)value, 500, 10000); _settings.Save(); break;
             case "sensors" when value is not null: _sampler.WantSensors = (bool)value; break;
             case "closeToTray" when value is not null: _settings.CloseToTray = (bool)value; _settings.Save(); break;
             case "askForElevation" when value is not null: _settings.AskForElevation = (bool)value; _settings.Save(); break;
+            case "checkForUpdates" when value is not null: _settings.CheckForUpdates = (bool)value; _settings.Save(); CheckForUpdates(); SendWindow(); break;
             case "autostart" when value is not null:
                 var on = (bool)value;
                 var done = await Task.Run(() => Autostart.Set(on));
@@ -289,10 +425,10 @@ internal sealed class MainForm : Form
         }
     }
 
-    private static void OpenLink(string id)
+    private void OpenLink(string id)
     {
-        var url = id switch { "pawnio" => "https://pawnio.eu/", "github" => "https://github.com/adriancodre/systemlens", "webview" => "https://developer.microsoft.com/microsoft-edge/webview2/", _ => null };
-        if (url is not null) using (Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })) { }
+        var url = id switch { "pawnio" => "https://pawnio.eu/", "github" => Updates.Repository, "update" when _newer is not null => $"{Updates.Repository}/releases/tag/v{_newer}", "webview" => "https://developer.microsoft.com/microsoft-edge/webview2/", _ => null };
+        if (url is not null) Links.Open(url);
     }
 
     protected override void Dispose(bool disposing)

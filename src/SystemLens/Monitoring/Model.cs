@@ -178,6 +178,7 @@ public sealed class Snapshot
     public List<NetSample> Nets { get; set; } = [];
     public BoardSample Board { get; set; } = new();
     public BatterySample? Battery { get; set; }
+    public GameSample? Game { get; set; }
     public ActivitySample Activity { get; set; } = new();
     public List<EventRow> Events { get; set; } = [];
     public Dictionary<string, float> Series { get; set; } = [];

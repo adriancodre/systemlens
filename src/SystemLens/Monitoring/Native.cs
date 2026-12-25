@@ -141,6 +141,9 @@ internal static unsafe partial class Native
 
     [DllImport("user32.dll")]
     public static extern bool PostMessageW(nint window, uint message, nint wParam, nint lParam);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+    public delegate bool WindowVisitor(nint window, nint data);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(WindowVisitor visitor, nint data);
 
     [DllImport("user32.dll")]
     public static extern bool AllowSetForegroundWindow(int processId);

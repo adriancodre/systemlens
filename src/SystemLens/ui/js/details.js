@@ -21,6 +21,12 @@ const range = (label, key, f) => { const e = extremes(key); return e && [label, 
 const all = list => x => list.forEach(q => q.update(x));
 const readings = (list, f, kind) => list.map(t => [t.name, f(t.value), kind ? level(typeof kind === 'function' ? kind(t.name) : kind, t.value) : '']);
 
+/** Temperatures of the board. Those the board only numbers can be given a name; "VRM", "Chipset" and "Motherboard" then find their place in the drawing. */
+function boardTemps(list, ctx) {
+  const rows = list.map(t => { const dd = h('dd'), dt = h('dt', {}, /\d$/.test(t.name) ? h('input', { class: 'rename', value: named(t.name), 'aria-label': 'Sensor name', title: 'Click to rename', maxlength: 28, onchange: e => { ctx.rename(t.name, e.target.value.trim()); e.target.value = named(t.name); }, onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); } }) : named(t.name)); return { name: t.name, dt, dd }; });
+  return { el: h('dl', { class: 'specs' }, rows.flatMap(r => [r.dt, r.dd])), update(x) { rows.forEach(r => { const v = x.board.temps.find(t => t.name === r.name)?.value; set(r.dd, temp(v)); attr(r.dd, 'data-level', level(boardKind(named(r.name)), v)); }); } };
+}
+
 export const DETAILS = {
   cpu(root, m, x) {
     const load = plot('Load', [{ key: 'cpu', color: 'c1', label: 'Load' }], { max: 100, format: percent }), small = [];
@@ -59,8 +65,8 @@ export const DETAILS = {
       for (const e of g.engines) { if (!bars.has(e.name)) { if (bars.size >= 6) continue; const M = meter('c3'), b = h('b'); bars.set(e.name, { M, b }); engines.append(h('div', { class: 'row' }, h('span', { text: e.name }), M.el, b)); } const r = bars.get(e.name); r.M.set(e.value); set(r.b, pct(e.value)); } };
   },
 
-  board(root, m, x) {
-    const b = board(m, x), temps = specs(y => readings(y.board.temps, temp, boardKind)), volts = specs(y => readings(y.board.voltages, volt)), fans = specs(y => y.board.fans.map(f => [named(f.name), num(f.value) + ' rpm']));
+  board(root, m, x, ctx) {
+    const b = board(m, x), temps = boardTemps(x.board.temps, ctx), volts = specs(y => readings(y.board.voltages, volt)), fans = specs(y => y.board.fans.map(f => [named(f.name), num(f.value) + ' rpm']));
     const facts = specs(() => [['Maker', m.boardMaker], ['Model', m.boardModel], ['Revision', m.boardVersion], ['Chipset', m.boardChip], ['System', [m.systemMaker, m.systemModel].filter(Boolean).join(' ')], ['Firmware', [m.biosVendor, m.biosVersion].filter(Boolean).join(' ')], ['Firmware date', m.biosDate], ['Secure Boot', m.secureBoot == null ? '' : m.secureBoot ? 'On' : 'Off'], ['Memory integrity', m.coreIsolation == null ? '' : m.coreIsolation ? 'On' : 'Off']]);
     root.append(h('div', { class: 'main plain' }, b.el), h('aside', {}, panel('Identity', facts.el), x.board.temps.length ? panel('Temperatures', temps.el) : '', x.board.voltages.length ? panel('Voltages', volts.el) : '', x.board.fans.length ? panel('Fan headers', fans.el) : '',
       m.expansionSlots.length ? panel('Slots', h('dl', { class: 'specs' }, m.expansionSlots.map(n => [h('dt', { text: n.replace(/\(.*\)/, '') }), h('dd', { text: m.usedSlots.includes(n) ? 'Occupied' : 'Empty' })]))) : ''));
@@ -80,7 +86,7 @@ export const DETAILS = {
   },
 
   network(root, m, x) {
-    const id = primaryNet(x).id, at = y => y.nets.find(n => n.id === id) ?? y.nets[0], p = plot('Traffic', [{ key: `n:${id}:d`, color: 'c4', label: 'Download' }, { key: `n:${id}:u`, color: 'c4b', label: 'Upload', down: true }], { bytes: true, floor: 131072, format: netRate });
+    const id = primaryNet(x).id, at = y => y.nets.find(n => n.id === id) ?? y.nets[0], p = plot('Traffic', [{ key: `n:${id}:d`, color: 'dn', label: 'Download' }, { key: `n:${id}:u`, color: 'up', label: 'Upload', down: true }], { bytes: true, floor: 131072, format: netRate });
     const facts = specs(y => { const n = at(y); return [['Adapter', n.adapter], ['Connection', n.name], ['Link', link(n.linkSpeed)], ['Address', n.ip], ['IPv6', n.ip6], ['Router', n.gateway], ['Router response', n.gatewayLatency == null ? '' : n.gatewayLatency < 1 ? 'under 1 ms' : num(n.gatewayLatency) + ' ms'], ['Name servers', n.dns], ['Hardware address', n.mac], ['Packet size', n.mtu ? n.mtu + ' bytes' : ''], ['Driver', n.driver]]; });
     const total = specs(y => { const n = at(y); return [['Downloaded', bytes(n.received)], ['Uploaded', bytes(n.sent)], ['Errors', num(n.errors)], ['Dropped packets', num(n.discards)], ['Open TCP connections', num(y.activity.tcpConnections)]]; });
     const more = specs(y => y.nets.filter(n => n.id !== id).map(n => [n.name, `${netRate(n.down)} down, ${netRate(n.up)} up`]));
