@@ -47,7 +47,7 @@ internal sealed class MainForm : Form
     {
         (_settings, _autostart) = (settings, autostart);
         _dimmer = new Dimmer(settings, all => { if (all) SendWindow(); SendLight(); });
-        _music = new NowPlaying((song, art) => { try { if (IsHandleCreated) BeginInvoke(() => ShowSong(song, art)); } catch (InvalidOperationException) { } }, name => _sound!.Reported = name);
+        _music = new NowPlaying((song, art) => { try { if (IsHandleCreated) BeginInvoke(() => ShowSong(song, art)); } catch (InvalidOperationException) { } }, player => _sound!.Reported = player) { YouTube = settings.YouTube };
         _sound = new SoundWatch(player => { _music!.Player = player; Post(new { type = "music", player = player ?? "" }); }, x => Post(new { type = "vu", l = MathF.Round(x.Left, 4), r = MathF.Round(x.Right, 4), p = MathF.Round(x.Peak, 3), bands = x.Bands }), x => Post(new { type = "volume", level = x }));
         Text = "SystemLens";
         AutoScaleMode = AutoScaleMode.None;
@@ -327,7 +327,8 @@ internal sealed class MainForm : Form
         _lyrics?.Cancel();
         if (!_wantLyrics || _song is not { } song) return;
         var ask = _lyrics = new CancellationTokenSource();
-        var sheet = await Task.Run(() => Lyrics.FindAsync(song, ask.Token));
+        var asked = song.Video ? Lyrics.OfVideo(song) : song;
+        var sheet = asked is null ? new LyricSheet("none", false, []) : await Task.Run(() => Lyrics.FindAsync(asked, ask.Token));
         if (!ask.IsCancellationRequested && !IsDisposed) Post(new { type = "lyrics", key = song.Key, sheet });
     }
 
@@ -363,7 +364,7 @@ internal sealed class MainForm : Form
         type = "window", fullscreen = _settings.Fullscreen, displays = MachineReader.Displays(), display = MachineReader.StableId(Screen.FromControl(this).DeviceName),
         autostart = Autostart.Enabled, installed = Autostart.Installed, elevated = MachineReader.IsElevated, sensorDriver = MachineReader.SensorDriverInstalled(),
         interval = _settings.IntervalMs, closeToTray = _settings.CloseToTray, askForElevation = _settings.AskForElevation, version = Version_,
-        checkForUpdates = _settings.CheckForUpdates, newer = _newer?.ToString(), brightness = _dimmer.Wanted, lightAuto = _settings.LightLearns, restartTouch = _settings.RestartTouch, touch = MachineReader.IsElevated && TouchScreen.Find().Count > 0, gamePictures = _settings.GamePictures,
+        checkForUpdates = _settings.CheckForUpdates, newer = _newer?.ToString(), brightness = _dimmer.Wanted, lightAuto = _settings.LightLearns, restartTouch = _settings.RestartTouch, touch = MachineReader.IsElevated && TouchScreen.Find().Count > 0, gamePictures = _settings.GamePictures, youTube = _settings.YouTube,
     });
 
     private async void Handle_(string json)
@@ -404,6 +405,7 @@ internal sealed class MainForm : Form
             case "player" when (string?)value is { } button: _ = _music!.PressAsync(button); break;
             case "lyrics" when value is not null: _wantLyrics = (bool)value; FindLyrics(); break;
             case "lightForget": _dimmer.Forget(); break;
+            case "youTube": _music!.YouTube = _settings.YouTube = (bool?)value ?? true; _settings.Save(); SendWindow(); break;
             case "gamePictures": _settings.GamePictures = (bool?)value ?? true; _settings.Save(); _artKey = null; SendWindow(); break;
             case "readBrightness": FindLight(); break;
             case "brightness" when value is not null: _dimmer.Hand((int)value); break;

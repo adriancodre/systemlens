@@ -16,6 +16,16 @@ internal static partial class Lyrics
     private const string Library = "https://lrclib.net/api/";
     private static readonly Dictionary<string, LyricSheet> Known = [];
 
+    /// <summary>The song a video is of, or nothing when it does not look like one: then nobody is asked about it.</summary>
+    internal static Song? OfVideo(Song video)
+    {
+        if (video.Duration is < 60_000 or > 900_000) return null;
+        var title = Video().Replace(video.Title, "").Trim();
+        if (video.Artist.EndsWith(" - Topic", StringComparison.Ordinal)) return video with { Title = title, Artist = video.Artist[..^8] };   // YouTube's own pages of songs
+        if (title.Split([" - ", " – ", " — "], 2, StringSplitOptions.TrimEntries) is [{ Length: > 0 } artist, { Length: > 0 } name]) return video with { Title = name, Artist = artist };
+        return video.Artist.EndsWith("VEVO", StringComparison.Ordinal) ? video with { Title = title, Artist = Words().Replace(video.Artist[..^4], " ") } : null;
+    }
+
     public static async Task<LyricSheet> FindAsync(Song song, CancellationToken stop)
     {
         lock (Known) if (Known.TryGetValue(song.Key, out var known)) return known;
@@ -75,6 +85,8 @@ internal static partial class Lyrics
         return [.. lines.OrderBy(l => l.At)];
     }
 
+    [GeneratedRegex(@"\s*[\(\[][^\)\]]*(official|video|audio|lyric|visuali[sz]er|\bHD\b|\bHQ\b|\b4K\b)[^\)\]]*[\)\]]", RegexOptions.IgnoreCase)] private static partial Regex Video();
+    [GeneratedRegex("(?<=[a-z])(?=[A-Z])")] private static partial Regex Words();
     [GeneratedRegex(@"\[(\d{1,3}):(\d{1,2}(?:\.\d{1,3})?)\]")] private static partial Regex Times();
     [GeneratedRegex(@"\s*[\(\[][^\)\]]*(remaster|version|edit|mix|feat\.|live|deluxe)[^\)\]]*[\)\]]|\s+-\s+.*(remaster|version|edit|mix|live).*$", RegexOptions.IgnoreCase)] private static partial Regex Extra();
 }

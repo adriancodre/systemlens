@@ -50,7 +50,7 @@ function needle(hand) {
 }
 
 function needles() {
-  const brand = label('hand-written', n => n === n.toUpperCase() ? n[0] + n.slice(1).toLowerCase() : n), left = lamp(103 + X, 181 + Y, 'amber'), right = lamp(134 + X, 181 + Y, 'red'), sources = [['TIDAL', 0], ['SPOTIFY', 1], ['ALL', 2]].map(([n, i]) => ({ n, ...lamp(X + 812 + i * 54, Y + 181, 'red') })), hands = MIDDLE.map(() => h('i', { class: 'hand' }));
+  const brand = label('hand-written', n => n === n.toUpperCase() ? n[0] + n.slice(1).toLowerCase() : n), left = lamp(103 + X, 181 + Y, 'amber'), right = lamp(134 + X, 181 + Y, 'red'), sources = ['TIDAL', 'SPOTIFY', 'ALL'].map((n, i) => ({ n, name: text(812 + i * 54, 173.5, n, 'tiny'), ...lamp(X + 812 + i * 54, Y + 181, 'red') })), hands = MIDDLE.map(() => h('i', { class: 'hand' }));
   const glass = s('g', { transform: `translate(${X} ${Y})` },
     s('defs', {}, s('linearGradient', { id: 'plate', x2: 0, y2: 1 }, stops([0, '#ffc04a'], [.22, '#f8b548'], [.7, '#efb155'], [1, '#f3b65c'])), s('linearGradient', { id: 'side' }, stops([0, '#ffb23c', .75], [.1, '#ffb23c', .12], [.42, '#d9b074', .34], [.62, '#dcb277', .22], [.9, '#ff9c1e', .3], [1, '#f58f14', .75])), s('radialGradient', { id: 'glow', cx: .5, cy: 0, r: .75 }, stops([0, '#ffe2a0', .55], [1, '#ffe2a0', 0])),
       s('linearGradient', { id: 'ledge', x2: 0, y2: 1 }, stops([.71, '#ffd38c'], [.735, '#ffbf69'], [.79, '#ffb963'], [.815, '#e6b083'], [.9, '#dba67d'], [1, '#c48f68'])), s('linearGradient', { id: 'shelf' }, stops([0, '#fff', .16], [.12, '#fff', 0], [.6, '#fff', 0], [1, '#ff9a2a', .28])), s('linearGradient', { id: 'wall' }, stops([0, '#ffd091'], [1, '#e79a43'])), s('linearGradient', { id: 'wall2' }, stops([0, '#ee9120'], [1, '#ffc27a'])),
@@ -60,12 +60,13 @@ function needles() {
       s('path', { d: 'M26 0H974L964 134Q963 142.8 955 142.8H45Q37 142.8 36 134Z', fill: 'url(#plate)' }), s('path', { d: 'M26 0H974L964 134Q963 142.8 955 142.8H45Q37 142.8 36 134Z', fill: 'url(#side)' }), s('path', { d: 'M26 0H974L964 134Q963 142.8 955 142.8H45Q37 142.8 36 134Z', fill: 'url(#glow)' }),
       s('g', { opacity: .3, transform: 'translate(0 16) scale(1 -1) translate(0 -88)' }, s('clipPath', { id: 'mirror' }, s('rect', { x: 0, y: 88, width: 1000, height: 16 })), s('g', { 'clip-path': 'url(#mirror)' }, MIDDLE.map(c => scale(c, '')))),
       MIDDLE.map((c, i) => scale(c, ['LEFT POWER', 'RIGHT POWER'][i])), s('g', { class: 'scale' }, text(500, 119.5, 'WIDE RANGE SCALE', 'name'), s('path', { class: 'fine', d: 'M458 122H542' }), text(500, 128.4, 'OUTPUT LEVEL METER', 'name')),
-      s('g', { class: 'scale' }, text(118.5, 167, 'LEVEL MONITOR', 'name'), text(103, 174.5, 'SIGNAL', 'tiny'), text(134, 174.5, 'PEAK', 'tiny'), sources.map((q, i) => text(812 + i * 54, 173.5, q.n, 'tiny')), s('path', { class: 'fine', d: 'M812 190.5H846M886 190.5H920M812 188.8V190.5M920 188.8V190.5' }), text(866, 192.6, 'SOURCE', 'tiny')),
+      s('g', { class: 'scale' }, text(118.5, 167, 'LEVEL MONITOR', 'name'), text(103, 174.5, 'SIGNAL', 'tiny'), text(134, 174.5, 'PEAK', 'tiny'), sources.map(q => q.name), s('path', { class: 'fine', d: 'M812 190.5H846M886 190.5H920M812 188.8V190.5M920 188.8V190.5' }), text(866, 192.6, 'SOURCE', 'tiny')),
       s('rect', { width: 1000, height: 200, fill: 'url(#edge)' }), s('rect', { y: 9, width: 1000, height: 6, fill: '#fff', opacity: .14 })),
     s('path', { d: 'M-52 9H0M1000 9H1052', stroke: '#fff', 'stroke-opacity': .1, 'stroke-width': 6 }), s('path', { d: 'M8 206H992', stroke: '#e6b98f', 'stroke-width': 1.5 }), s('path', { d: 'M-52 212H1052', stroke: '#6d5a49', 'stroke-width': .8 }));
   const night = h('i', { class: 'night' }), el = h('div', { class: 'unit' }, front('needles', brand.el, brand.grade, glass, left.el, right.el, sources.map(q => q.el)), h('div', { class: 'pane' }, hands), night);
   const swing = hands.map(needle); let peakUntil = 0;
-  return { el, source: (n, quality) => { brand.source(n, quality); sources.forEach(q => q.on(q.n === (n?.toUpperCase() ?? 'ALL'))); }, move(x, dt, now) {
+  return { el, source: (n, quality) => { brand.source(n, quality); const at = sources.findIndex(q => q.n === n?.toUpperCase()); sources.forEach((q, i) => q.on(i === (at < 0 ? 2 : at))); raw(sources[2].name, n && at < 0 ? 'AUX' : 'ALL');   // any other player comes in there
+    }, move(x, dt, now) {
     const busy = swing.map((f, i) => f(i ? x.r : x.l, dt)).some(Boolean);
     if (x.p > .985) peakUntil = now + 300; left.on(x.l + x.r > .002); right.on(now < peakUntil); return busy || now < peakUntil;
   } };

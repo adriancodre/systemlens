@@ -18,6 +18,7 @@ internal sealed class Settings
     public bool RestartTouch { get; set; }
     /// <summary>Whether pictures of games that are not on the disk may be looked up in the public Steam store.</summary>
     public bool GamePictures { get; set; } = true;
+    public bool YouTube { get; set; } = true;   // in a browser
     public bool Fullscreen { get; set; } = true;
     public string? DisplayId { get; set; }
     public int[]? Bounds { get; set; }

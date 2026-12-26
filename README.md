@@ -34,17 +34,22 @@ machine, and each part lights up with its own load.
   of the game. Pictures come from the disk when Steam has them there; otherwise the public Steam store is asked by the name of the
   game. You can turn that off. Counting frames needs administrator access.
 - **Sound meters** in the manner of nineties hi-fi: two needles behind warmly lit glass, or a fluorescent spectrum of 24 bands with
-  six displays, among them dots, held peaks, twelve bands with the total level, and rain. They open by themselves when Spotify or
-  TIDAL plays and no game runs, or from the button in the top bar, and fill the screen below a player of the same line with the song
+  six displays, among them dots, held peaks, twelve bands with the total level, and rain. They open by themselves when a music
+  player or YouTube plays and no game runs, or from the button in the top bar, and fill the screen below a player of the same line with the song
   on its display, keys, and a knob for the volume of Windows. The keys go to the previous or next song and pause it; held down they run
   through the song, and a touch on its line goes to that place. A click anywhere else opens the page of the song, with the cover on a
   pocket player plugged into the meter, and the lyrics on a slim karaoke machine above it; the power key or `Esc` leads back. While
   music plays, the main screen shows the song with a small meter under the motherboard, and a click there opens the devices. SystemLens
   listens to the player only while a meter is on the screen and only to measure it: nothing is recorded or sent. 0 dB is a full-scale
   tone.
+- **Players it knows:** Spotify, TIDAL and YouTube in Chrome are tested. Edge, Firefox, Brave, Opera and Vivaldi with YouTube, and Apple
+  Music, Deezer, Amazon Music, foobar2000, MusicBee and AIMP are recognized by name but not tested yet. Windows does not say which site a
+  browser plays, so YouTube is recognized by the title of the browser window, only on your computer: a video that starts in a tab behind
+  another one appears once you have looked at it. Everything else in a browser is left alone, and you can turn YouTube off in the settings.
 - **More about the song.** With TIDAL, its quality, such as 24-bit 44.1kHz, comes from the end of TIDAL's own player log, and a sharper
   cover from the pictures TIDAL has already stored, when the right one is there. Both are only read, on your computer. **Lyrics** follow
   the song when you turn them on: then its title, artist, album and length are sent to [LRCLIB](https://lrclib.net/), a public library.
+  A YouTube video is only asked about when its title or channel looks like that of a song.
   Not every song is there.
 - **Wakes the touch screen.** Some touch monitors stop answering until their USB cable is pulled. SystemLens can restart just that USB
   port instead: each time the screens come back on, or by hand from the settings or the small icon next to the clock. The first is

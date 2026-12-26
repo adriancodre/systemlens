@@ -9,12 +9,11 @@ namespace SystemLens;
 /// </summary>
 internal sealed class SoundWatch(Action<string?> player, Action<SoundLook> level, Action<int> volume) : IDisposable
 {
-    internal static readonly (string Program, string Name)[] Players = [("spotify", "Spotify"), ("tidal", "TIDAL")];
     private const float Heard = .0005f;
 
     private readonly ManualResetEventSlim _wake = new();
     private volatile bool _watched, _awake = true, _stop;
-    private readonly List<(string Name, int Id, IAudioMeterInformation Meter, IAudioSessionControl2 Session)> _players = [];
+    private readonly List<(Player Player, bool Browser, int Id, IAudioMeterInformation Meter, IAudioSessionControl2 Session)> _players = [];
     private IAudioMeterInformation? _all;
     private string? _now;
     private SoundCapture? _capture;
@@ -28,8 +27,8 @@ internal sealed class SoundWatch(Action<string?> player, Action<SoundLook> level
     public bool Awake { get => _awake; set { _awake = value; _wake.Set(); } }
 
     /// <summary>The player that tells Windows it is playing. In exclusive mode that is the only sign of it.</summary>
-    public string? Reported { private get => _reported; set => _reported = value; }
-    private volatile string? _reported;
+    public Player? Reported { private get => _reported; set => _reported = value; }
+    private volatile Player? _reported;
 
     /// <summary>Whether the bands are looked at too.</summary>
     public bool Bands { private get => _bands; set => _bands = value; }
@@ -67,14 +66,16 @@ internal sealed class SoundWatch(Action<string?> player, Action<SoundLook> level
                 {
                     asked = now;
                     string? heard = null;
-                    foreach (var (name, id, meter, session) in _players)
+                    foreach (var (known, browser, id, meter, session) in _players)
                     {
+                        if (browser && Reported?.Program != known.Program) continue;   // a browser is heard for many reasons
+                        var name = known.Name;
                         if (session.GetState(out var state) != 0 || state != 1) continue;
                         var (a, b) = Read(meter);
                         if (Math.Max(a, b) > Heard && heard is null) (heard, _heardId) = (name, id);
                         (l, r) = (Math.Max(l, a), Math.Max(r, b));
                     }
-                    if (heard is null && Reported is { } said) (heard, _heardId) = (said, _players.Where(p => p.Name == said).Select(p => p.Id).FirstOrDefault());
+                    if (heard is null && Reported is { } said) (heard, _heardId) = (said.Name, _players.Where(p => p.Player.Program == said.Program).Select(p => p.Id).FirstOrDefault());
                     Decide(heard);
                 }
                 if (!fast) continue;
@@ -197,16 +198,16 @@ internal sealed class SoundWatch(Action<string?> player, Action<SoundLook> level
         for (var i = 0; i < count; i++)
         {
             if (sessions.GetSession(i, out var session) != 0) continue;
-            if (session.GetProcessId(out var id) >= 0 && NameOf((int)id) is { } name) _players.Add((name, (int)id, (IAudioMeterInformation)session, session));
+            if (session.GetProcessId(out var id) >= 0 && KnownAs((int)id) is { } known) _players.Add((known.Player, known.Browser, (int)id, (IAudioMeterInformation)session, session));
             else Free(session);
         }
         Free(sessions);
     }
 
-    private static string? NameOf(int id)
+    private static (Player Player, bool Browser)? KnownAs(int id)
     {
         if (id == 0) return null;
-        try { using var p = Process.GetProcessById(id); return Players.FirstOrDefault(q => p.ProcessName.StartsWith(q.Program, StringComparison.OrdinalIgnoreCase)).Name; }
+        try { using var p = Process.GetProcessById(id); return Players.MusicOf(p.ProcessName) is { } music ? (music, false) : Players.BrowserOf(p.ProcessName) is { } browser ? (browser, true) : null; }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return null; }   // it has just closed
     }
 
@@ -215,7 +216,7 @@ internal sealed class SoundWatch(Action<string?> player, Action<SoundLook> level
 
     private void Forget()
     {
-        foreach (var (_, _, _, session) in _players) Free(session);
+        foreach (var (_, _, _, _, session) in _players) Free(session);
         _players.Clear();
         Free(_all);
         Free(_volume);
