@@ -24,6 +24,7 @@ internal sealed class MainForm : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
     private readonly NotifyIcon _tray = new();
     private readonly System.Windows.Forms.Timer _displayTimer = new() { Interval = 1500 };
+    private readonly ScreenWake _wake;
     private readonly List<string> _early = [];   // messages produced before the page is listening
     private bool _pageReady, _sampling, _moving, _exiting;
     private volatile bool _awake = true;
@@ -60,14 +61,20 @@ internal sealed class MainForm : Form
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("", null, (_, _) => Reveal());
+        menu.Items.Add("", null, async (_, _) => await Task.Run(TouchScreen.RestartAll));   // here because the mouse still works when the touch screen does not
         menu.Items.Add("", null, (_, _) => { _exiting = true; Close(); });
-        menu.Opening += (_, _) => { var ro = (string?)_settings.Ui["lang"] == "ro"; menu.Items[0].Text = ro ? "Arată SystemLens" : "Show SystemLens"; menu.Items[1].Text = ro ? "Ieșire" : "Exit"; };
+        menu.Opening += (_, _) =>
+        {
+            var ro = (string?)_settings.Ui["lang"] == "ro";
+            (menu.Items[0].Text, menu.Items[1].Text, menu.Items[2].Text) = ro ? ("Arată SystemLens", "Repornește ecranul tactil", "Ieșire") : ("Show SystemLens", "Restart the touch screen", "Exit");
+            menu.Items[1].Visible = MachineReader.IsElevated && TouchScreen.Find().Count > 0;
+        };
         (_tray.Icon, _tray.Text, _tray.ContextMenuStrip, _tray.Visible) = (Icon, "SystemLens", menu, true);
         _tray.MouseClick += (_, e) => { if (e.Button != MouseButtons.Left) return; if (Visible && WindowState != FormWindowState.Minimized) WindowState = FormWindowState.Minimized; else Reveal(); };
 
         _displayTimer.Tick += (_, _) => { _displayTimer.Stop(); Place(); SendWindow(); FindLight(true); };
         SystemEvents.DisplaySettingsChanged += DisplaysChanged;
-        SystemEvents.PowerModeChanged += PowerChanged;
+        _wake = new ScreenWake(async () => { if (_settings.RestartTouch && MachineReader.IsElevated) await Task.Run(TouchScreen.RestartAfterWakeAsync); });
 
         _sampler.IntervalMs = Math.Clamp(settings.IntervalMs, 500, 10000);
         _sampler.Progress += (step, found) => Post(new { type = "step", step, found });
@@ -139,13 +146,6 @@ internal sealed class MainForm : Form
         _settings.Save();
     }
 
-    private async void PowerChanged(object? sender, PowerModeChangedEventArgs e)
-    {
-        if (e.Mode != PowerModes.Resume || !_settings.RestartTouch || !MachineReader.IsElevated) return;
-        await Task.Delay(4000);   // the ports come back one after another
-        await Task.Run(() => TouchScreen.RestartAllAsync(TimeSpan.FromSeconds(30)));
-    }
-
     private void DisplaysChanged(object? sender, EventArgs e)
     {
         // Monitors come back one at a time after sleep; wait until the list settles before moving.
@@ -210,7 +210,7 @@ internal sealed class MainForm : Form
         if (_settings.CloseToTray && !_exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; }
         Remember();
         SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
-        SystemEvents.PowerModeChanged -= PowerChanged;
+        _wake.Dispose();
         _tray.Visible = false;
         _updateCheck?.Cancel();
         _dimmer.Close();
@@ -395,7 +395,7 @@ internal sealed class MainForm : Form
             case "lightAuto": _settings.LightLearns = (bool?)value ?? true; _settings.Save(); SendWindow(); break;
             case "restartTouch": _settings.RestartTouch = (bool?)value ?? false; _settings.Save(); SendWindow(); break;
             case "touchNow":
-                var touched = await Task.Run(() => TouchScreen.RestartAllAsync(TimeSpan.Zero));
+                var touched = await Task.Run(TouchScreen.RestartAll);
                 Post(new { type = "toast", text = touched > 0 ? "The touch screen was restarted" : "The touch screen could not be restarted" });
                 break;
             case "vu" when value is not null: _sound.Bands = (string?)value == "bands"; _sound.Watched = (string?)value != ""; break;   // bands, level or nothing

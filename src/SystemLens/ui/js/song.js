@@ -1,7 +1,6 @@
 // What is playing, beside the sound meters: the cover, whose colors the page takes, the title, how far it is, and the lyrics when they are wanted.
 import { h, s, tr, set, raw, css, attr } from './util.js';
 
-const clock = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 /** A cover of 150 pixels, as TIDAL hands it over, would look soft: it is enlarged in one go and its edges are drawn a little harder. */
 function crisp(img) {
   const n = 480, make = f => { const g = h('canvas', { width: n, height: n }).getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.filter = f; g.drawImage(img, 0, 0, n, n); return g; };
@@ -19,6 +18,13 @@ function bare(img) {
   const cut = document.createElement('canvas'); cut.width = cut.height = 232; cut.getContext('2d').drawImage(img, 34, 1, 232, 232, 0, 0, 232, 232); return cut.toDataURL();
 }
 
+let latest = null, ready = null;
+/** The cover, loaded and made better once for everything that shows it; nothing when there is none. */
+export function coverOf(src) {
+  if (!src) return Promise.resolve(null);
+  if (src !== latest) { latest = src; ready = new Promise(done => { const img = new Image(); img.onload = () => { const cut = better(img); if (cut) img.src = cut; else done(img); }; img.onerror = () => done(null); img.src = src; }); }
+  return ready;
+}
 /** The cover out of focus, for the background. Blurred once and small, which is less work than a CSS filter over the whole screen. */
 function blurred(img) {
   const c = h('canvas', { width: 160, height: 90 }), g = c.getContext('2d'), k = Math.max(192 / img.naturalWidth, 108 / img.naturalHeight), w = img.naturalWidth * k, t = img.naturalHeight * k;
@@ -57,32 +63,32 @@ export function controls(ctx, dress = '') {
   const buttons = [back, play, next]; return { buttons, el: dress ? null : h('div', { class: 'keys' }, buttons), show(song) { back.disabled = !song?.back; play.disabled = !song; next.disabled = !song?.ahead; if (!song) song = { playing: false }; if (song.playing === was) return; was = song.playing; attr(play.querySelector('path'), 'd', was ? 'M8 5v14M16 5v14' : 'M7 4.5v15L19.5 12z'); const label = tr(was ? 'Pause' : 'Play'); attr(play, 'aria-label', label); } };
 }
 
-export function songPanel(box, tones, ctx) {
-  const wash = h('div', { class: 'wash' }), cover = h('div', { class: 'sleeve' }), title = h('h1'), artist = h('p'), done = h('i'), past = h('span'), total = h('span'), line = h('div', { class: 'line' }, h('div', { class: 'track' }, done), past, total);
-  const about = h('div', { class: 'about', hidden: true }, cover, h('div', {}, title, artist, line)), list = h('div', { class: 'lines' }), lyrics = h('div', { class: 'lyrics', hidden: true }, list);
+export function songPanel(box, tones, ctx, unit, stage) {
+  const wash = h('div', { class: 'wash' }), { el: about, cover } = unit;
+  const { list, glass: lyrics } = stage;
   const button = h('button', { class: 'btn', text: 'Lyrics', hidden: true, onclick: () => { ctx.ui({ lyrics: !ctx.lyrics() }); ask(); } });
-  const seek = seeker(line.firstChild, ctx); let song = null, shown, sheet = null, now = -2;   // now: the line being sung, -1 before the first, -2 not placed yet
+  let song = null, shown, sheet = null, now = -2;   // now: the line being sung, -1 before the first, -2 not placed yet
   const where = () => song ? Math.min(song.duration || Infinity, song.position + (song.playing ? performance.now() - song.since : 0)) : 0;
-  const note = text => { sheet = null; list.replaceChildren(h('p', { class: 'note', text })); list.style.transform = ''; lyrics.classList.remove('free'); };
-  function ask() { const on = !!ctx.lyrics(); attr(button, 'aria-pressed', on); lyrics.hidden = !on || !song; box.classList.toggle('sung', on && !!song); if (on && song) note('Looking for the lyrics on lrclib.net'); ctx.send('lyrics', on); }
+  const note = text => { sheet = null; stage.note(text); list.style.transform = ''; lyrics.classList.remove('free'); };
+  function ask() { const on = !!ctx.lyrics(); attr(button, 'aria-pressed', on); stage.el.hidden = !on || !song; box.classList.toggle('sung', on && !!song); if (on && song) note('Looking for the lyrics on lrclib.net'); ctx.send('lyrics', on); }
   function follow() {
-    if (!song) return; const at = where(); set(past, clock(at)); css(done, 'transform', `scaleX(${song.duration ? (at / song.duration).toFixed(4) : 0})`);
+    if (!song) return; const at = where(); unit.tick();
     if (!sheet?.timed || !song.sure) return; let i = -1; while (i + 1 < sheet.lines.length && sheet.lines[i + 1].at <= at + 150) i++;
-    if (i === now) return; list.children[now]?.removeAttribute('data-on'); list.style.transition = now === -2 ? 'none' : ''; now = i; const p = list.children[Math.max(0, i)]; if (i >= 0) p.setAttribute('data-on', ''); list.style.transform = `translateY(${Math.round(lyrics.clientHeight * .42 - p.offsetTop - p.offsetHeight / 2)}px)`;
+    if (i === now) return; list.style.transition = now === -2 ? 'none' : ''; now = i; stage.light(i);
   }
-  const timer = setInterval(follow, 200), sized = new ResizeObserver(() => { now = -2; for (const p of list.children) p.removeAttribute('data-on'); follow(); }); sized.observe(lyrics);
+  const timer = setInterval(follow, 200), sized = new ResizeObserver(() => { now = -2; follow(); }); sized.observe(lyrics);
   function dress(src) {
-    cover.replaceChildren(); wash.replaceChildren(); box.style.removeProperty('--deep'); if (!src) return;
-    const img = h('img', { alt: '', draggable: 'false', src }); img.onload = () => { const cut = better(img); if (cut) { img.src = cut; return; } css(box, '--deep', tones(img).dark); wash.replaceChildren(blurred(img)); img.classList.add('in'); }; img.onerror = () => img.remove(); cover.append(img);
+    cover.replaceChildren(); wash.replaceChildren(); css(box, '--deep', ''); if (!src) return;
+    coverOf(src).then(img => { if (!img || src !== shown) return; css(box, '--deep', tones(img).dark); wash.replaceChildren(blurred(img)); cover.replaceChildren(h('img', { alt: '', draggable: 'false', src: img.src })); });
   }
-  return { back: wash, about, lyrics, button, moved: () => follow(),
+  return { back: wash, about, lyrics: stage.el, button, moved: () => follow(),
     show(next) {
-      const other = next?.key !== song?.key; song = next; about.hidden = button.hidden = !song; box.classList.toggle('song', !!song); document.body.classList.toggle('gaming', !!song); if (!song) { dress(shown = null); ask(); return; }
-      raw(title, song.title); raw(artist, song.artist); seek(song); line.hidden = !song.duration; set(total, clock(song.duration)); if (song.cover !== shown) dress(shown = song.cover); if (other) ask(); follow();
+      const other = next?.key !== song?.key; song = next; unit.show(song); button.hidden = !song; box.classList.toggle('song', !!song); document.body.classList.toggle('gaming', !!song); if (!song) { dress(shown = null); ask(); return; }
+      if (song.cover !== shown) dress(shown = song.cover); if (other) ask(); follow();
     },
     words(key, s) {
       if (key !== song?.key || !ctx.lyrics()) return; if (s.state !== 'found') { note({ instrumental: 'Instrumental', none: 'No lyrics found' }[s.state] ?? 'The lyrics library cannot be reached'); return; }
-      sheet = s; now = -2; list.style.transform = ''; list.replaceChildren(...s.lines.map(l => { const p = h('p'); raw(p, l.text || '·'); return p; })); lyrics.classList.toggle('free', !s.timed || !song.sure); lyrics.scrollTop = 0; follow();
+      sheet = s; now = -2; list.style.transform = ''; stage.write(s.lines.map(l => l.text)); lyrics.classList.toggle('free', !s.timed || !song.sure); lyrics.scrollTop = 0; follow();
     },
     stop() { clearInterval(timer); sized.disconnect(); ctx.send('lyrics', false); } };
 }

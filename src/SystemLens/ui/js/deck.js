@@ -1,8 +1,9 @@
 // The player on top of the meter when the two fill the screen: cover, title and how far it is on a small display, keys and the volume.
 // Above the spectrum the display is fluorescent, with letters of segments, or of dots for what those cannot write, such as Cyrillic. Above
-// the needles it is a dark dial with golden handwriting, where a pointer travels over the minutes. The knob is the volume of Windows.
-import { h, s, raw, attr } from './util.js';
-import { better, controls, engraved, seeker } from './song.js';
+// the needles it is a dark dial with amber letters of dots and a low bar of dots, marked at every minute. The knob is the volume of Windows.
+import { h, s, raw, attr, css } from './util.js';
+import { controls, coverOf, engraved, seeker } from './song.js';
+import { timeline, written } from './dots.js';
 
 const SEG = { a: 'M1 0H9', b: 'M10 1V9', c: 'M10 11V19', d: 'M1 20H9', e: 'M0 11V19', f: 'M0 1V9', g: 'M1 10H4.4', j: 'M5.6 10H9', h: 'M1.4 1.8L4 8', i: 'M5 1V9', k: 'M8.6 1.8L6 8', l: 'M4 12L1.4 18.2', m: 'M5 11V19', n: 'M6 12L8.6 18.2', o: 'M5 20V20.1', p: 'M5 6V6.1', q: 'M5 14V14.1' };
 const LETTERS = {
@@ -15,12 +16,17 @@ const letter = (ch, i) => s('g', { transform: `translate(${i * 16.5} 0)` }, Obje
 
 const DOT = '205 238 255';
 /** Draws the text as dots, as high as the segments would be. */
-function dotted(text, width, height, ratio) {
+export function dotted(text, width, height, ratio, color = DOT) {
   const rows = 26, c = h('canvas'), pen = h('canvas').getContext('2d', { willReadFrequently: true }), font = `600 ${rows * .86}px "Segoe UI", sans-serif`; pen.font = font;
   const full = Math.ceil(pen.measureText(text).width) + 2, pitch = Math.max(height / rows * .62, Math.min(height / rows, width / full)), cols = Math.min(full, Math.floor(width / pitch)); pen.canvas.width = cols; pen.canvas.height = rows; pen.font = font; pen.fillStyle = '#fff'; pen.textBaseline = 'alphabetic'; pen.fillText(text, 1, rows * .78);
   const a = pen.getImageData(0, 0, cols, rows).data, g = c.getContext('2d'), z = pitch * ratio; c.width = Math.round(cols * z); c.height = Math.round(rows * z);
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const v = a[(y * cols + x) * 4 + 3] / 255; g.fillStyle = `rgb(${DOT} / ${(.05 + .95 * v ** .8).toFixed(2)})`; g.fillRect(x * z + z * .12, y * z + z * .12, z * .76, z * .76); }
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const v = a[(y * cols + x) * 4 + 3] / 255; g.fillStyle = `rgb(${color} / ${(.05 + .95 * v ** .8).toFixed(2)})`; g.fillRect(x * z + z * .12, y * z + z * .12, z * .76, z * .76); }
   return { c, width: cols * pitch, height: rows * pitch };
+}
+/** A line of dots, finer ones for an alphabet that has no such letters. */
+export function row(width, height, color, whole = 600) {
+  const el = h('div', { style: `width:${(width / whole * 100).toFixed(1)}%;aspect-ratio:${width}/${height}` }); let was;
+  return { el, write(words) { if (words === was) return; was = words; el.replaceChildren(); if (!words) return; let c = written(words, width, height, color); if (!c) { const fine = dotted(words, width, height, 2, color); c = fine.c; c.style.width = fine.width / width * 100 + '%'; } el.append(c); } };
 }
 /** The cover in the one color such a display has. */
 function etched(img, side) {
@@ -79,26 +85,23 @@ export function songDeck(ctx) {
     }
     return { kids: [title, artist, time, bar, total], over: [], say(a, b) { line(title, a, 26); line(artist, b, 18); }, length: ms => digits(total, ms ? clock(ms) : ''), at(ms, part) { digits(time, clock(ms)); bar.forEach((r, i) => attr(r, 'class', i < Math.round(part * PARTS) ? 'cell on' : 'cell')); }, picture: img => etched(img, 396) };
   }
-  /** The dial with its pointer. */
+  /** The dial: three lines of dots, the last one for the time. */
   function dial() {
-    const title = h('b'), artist = h('span'), time = text(LEFT + WIDE, 111, '', 'when'), marks = s('g', { class: 'marks' }), hand = s('path', { d: `M${LEFT} 126V158`, class: 'pointer' }); let whole = '';
-    return { kids: [time, marks, hand], over: [h('div', { class: 'station' }, title, artist)], say(a, b) { raw(title, a); raw(artist, b); },
-      length(ms) {
-        whole = ms ? clock(ms) : ''; hand.style.visibility = ms ? '' : 'hidden'; const step = [15, 30, 60, 120, 300, 600, 1800].find(q => ms / 1000 / q <= 9) ?? 3600, x = sec => LEFT + 4 + (WIDE - 8) * sec / (ms / 1000), list = []; if (ms) for (let q = 0; q * 1000 <= ms; q += step / 5) { const big = Math.round(q / (step / 5)) % 5 === 0; list.push(s('path', { d: `M${x(q).toFixed(1)} ${big ? 132 : 136}V142` })); if (big) list.push(text(x(q), 154, step < 60 ? clock(q * 1000) : String(q / 60), 'minute')); }
-        marks.replaceChildren(...list, s('path', { d: `M${LEFT + 4} 142H${LEFT + WIDE - 4}` }));
-      },
-      at(ms, part) { raw(time, whole ? `${clock(ms)} / ${whole}` : clock(ms)); hand.style.transform = `translateX(${(4 + (WIDE - 8) * part).toFixed(1)}px)`; }, picture: img => h('img', { alt: '', src: img.src, draggable: 'false' }) };
+    const title = row(600, 58, '255 200 112'), artist = row(600, 38, '226 160 82'), time = timeline(600, 38, '240 178 96'), words = h('div', { class: 'station', role: 'img' }, title.el, artist.el, h('div', {}, time.el)); let whole = '';
+    return { kids: [], over: [words], say(a, b) { title.write(a); artist.write(b); attr(words, 'aria-label', [a, b].filter(Boolean).join(', ')); },
+      length(ms) { whole = ms ? clock(ms) : ''; const [from, size] = time.length(ms, whole); css(bar, 'left', 32.09 + 31.3 * from + '%'); css(bar, 'width', 31.3 * size + '%'); },
+      at(ms, part) { time.at(clock(ms), part); }, picture: img => h('img', { alt: '', src: img.src, draggable: 'false' }) };
   }
   return { el,
     dress(next, player) {
       const digital = next === 'digital'; name = !player ? 'SystemLens' : digital || player !== player.toUpperCase() ? player : player[0] + player.slice(1).toLowerCase(); if (next === kind) return;
-      kind = next; view = digital ? fluorescent() : dial(); el.className = 'deck ' + kind; el.replaceChildren(front(digital, brand, lamp, view.kids), cover, ...view.over, bar, ...keys.buttons, level.el); shown = said = undefined;
+      kind = next; view = digital ? fluorescent() : dial(); el.className = 'deck ' + kind; el.replaceChildren(front(digital, brand, lamp, view.kids), cover, ...view.over, bar, ...keys.buttons, level.el); css(bar, 'left', ''); css(bar, 'width', ''); shown = said = undefined;
     },
     show(next) {
       song = next; el.hidden = !song; if (!song) { shown = said = undefined; return; }
       const about = song.key + song.duration; if (said !== about) { said = about; clearTimeout(told); view.say(song.title, song.artist); view.length(song.duration); }
       sign(); seek(song); attr(lamp, 'data-on', !!song.playing); keys.show(song); level.set(ctx.volume());
-      if (song.cover !== shown) { const src = shown = song.cover, look = view; cover.replaceChildren(); if (src) { const img = h('img', { alt: '', src }); img.onload = () => { const cut = better(img); if (cut) img.src = cut; else if (src === song?.cover && look === view) cover.replaceChildren(look.picture(img)); }; } }
+      if (song.cover !== shown) { const src = shown = song.cover, look = view; cover.replaceChildren(); coverOf(src).then(img => { if (img && src === song?.cover && look === view) cover.replaceChildren(look.picture(img)); }); }
       second = -1; this.tick();
     },
     volume(x) { if (song) level.set(x); },

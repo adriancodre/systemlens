@@ -3,8 +3,10 @@
 import { h, s, tr, raw, set, css, attr, num, temp, level } from './util.js';
 import { discrete } from './sections.js';
 import { tones } from './game.js';
-import { songPanel, controls, engraved } from './song.js';
+import { songPanel, engraved } from './song.js';
 import { songDeck } from './deck.js';
+import { karaoke } from './karaoke.js';
+import { portable, cord } from './portable.js';
 
 // The front is 1150 x 384 units, its window 1000 x 200 with the corner at 75, 76.
 const X = 75, Y = 76, HALF = 166, DEEP = 148, ROW = 34, MIDDLE = [274, 726];
@@ -31,7 +33,7 @@ function front(kind, brand, grade, ...kids) {   // the metal around the window
       s('radialGradient', { id: 'bolt', cx: .4, cy: .3 }, stops([0, '#4a4a4c'], [.35, '#1b1b1d'], [1, '#060607'])), s('linearGradient', { id: 'gold' }, stops([0, '#8d7148'], [.5, '#d9bd8b'], [1, '#8d7148']))),
     s('rect', { width: 1150, height: 384, rx: 5, fill: 'url(#metal)' }), brand, grade, text(1128, 46, warm ? 'DIGITAL SPECTRUM METER' : 'STEREO LEVEL METER', 'model'),
     s('rect', { y: 291, width: 1150, height: 93, fill: 'url(#panel)' }), s('path', { d: 'M0 290.6H1150', stroke: '#000', 'stroke-width': 1.6 }), kids,
-    s('g', { class: 'jack' }, s('circle', { cx: 212, cy: 334, r: 10, fill: 'url(#gold)' }), s('circle', { cx: 212, cy: 334, r: 6.2, fill: '#050505' }), text(212, 315, 'PHONES', 'cap')), text(112, 315, 'POWER', 'cap'), text(344, 315, 'PLAYER', 'cap whose'), warm && text(752, 315, 'DISPLAY', 'cap'), text(565, 341, warm ? 'Digital Spectrum Meter' : 'Stereo Level Meter', 'script'), text(925, 315, 'METER', 'cap'));
+    s('g', { class: 'jack' }, s('circle', { cx: 212, cy: 334, r: 10, fill: 'url(#gold)' }), s('circle', { cx: 212, cy: 334, r: 6.2, fill: '#050505' }), text(212, 315, 'SIGNAL', 'cap')), text(112, 315, 'POWER', 'cap'), warm && text(752, 315, 'DISPLAY', 'cap'), text(565, 341, warm ? 'Digital Spectrum Meter' : 'Stereo Level Meter', 'script'), text(925, 315, 'METER', 'cap'));
 }
 
 /** The name on the metal: the player that is heard. */
@@ -128,17 +130,20 @@ export function smallMeter(kind, how) {
   return { parts: [face, ...hands], move: (x, dt) => swing.forEach((f, i) => f(i ? x.r : x.l, dt)) };
 }
 
+/** The page of the meters. It opens with only the devices on the screen; a click there leads to the song and its lyrics, the power key and Esc to the main screen. */
 export function vuPage(body, m, x, ctx) {
   const box = body.parentElement, name = h('h2'), stand = h('div', { class: 'stand' }), figs = h('div', { class: 'stats' }), hint = h('p', { class: 'mute', hidden: true, text: 'The level cannot be measured, probably because the player keeps the output for itself (exclusive mode)' });
   const back = h('button', { class: 'back', 'aria-label': 'Back to the dashboard', onclick: ctx.close }, s('svg', { viewBox: '0 0 18 18', 'aria-hidden': 'true' }, s('path', { d: 'M11 3L5 9l6 6' })), h('span', { text: 'Dashboard' }));
-  const alone = () => document.body.classList.contains('solo'), solo = (on = !alone()) => { document.body.classList.toggle('solo', on); stack(); }, part = songPanel(box, tones, ctx), player = controls(ctx, 'key '), deck = songDeck({ ...ctx, leave: () => solo() });
+  const alone = () => document.body.classList.contains('solo'), solo = on => { document.body.classList.toggle('solo', on); stack(); }, turn = on => ctx.turn(() => solo(on)), pocket = portable({ ...ctx, leave: () => turn(true) }), stage = karaoke(() => part.button.click()), part = songPanel(box, tones, ctx, pocket, stage), deck = songDeck({ ...ctx, leave: () => turn(false) });
+  const away = () => ctx.song() ? turn(false) : ctx.close();   // without a song there is nothing more to show
   /** Alone on the screen, the meter stands below a tuner of the same line that shows the song. */
   function stack() { const on = alone() && !!ctx.song(); stand.classList.toggle('stacked', on); if (on) deck.dress(ctx.vu() === 'digital' ? 'digital' : 'needles', ctx.player()); deck.show(on ? ctx.song() : null); }
-  const amp = h('div', { class: 'amp', role: 'button', tabindex: 0, 'aria-label': 'Only the meters, and back', onclick: () => solo(), onkeydown: e => { if (e.key === 'Enter' && e.target === amp) solo(); } }); stand.append(deck.el, amp);
+  const amp = h('div', { class: 'amp', role: 'button', tabindex: 0, 'aria-label': 'Only the meters, and back', onclick: () => alone() ? away() : turn(true) }); stand.append(deck.el, amp);
   const press = (cls, label, name, fn) => h('button', { class: 'key ' + cls, 'aria-label': name, onclick: e => { e.stopPropagation(); fn(); } }, h('span', {}, label)), power = press('power', '', 'Back to the dashboard', ctx.close), keys = [['needle', 'ANALOG'], ['digital', 'DIGITAL']].map(([id, t]) => ({ id, el: press(id, t, null, () => { ctx.ui({ vu: id }); build(); }) })), shows = press('display', '', null, () => { const i = DISPLAYS.indexOf(display(ctx.tube())); ctx.ui({ tube: DISPLAYS[(i + 1) % DISPLAYS.length][0] }); build(); });
-  body.append(part.back, h('div', { class: 'head' }, back, name, h('div', { class: 'tools' }, part.button)), h('div', { class: 'hall', onclick: e => { if (alone() && !e.target.closest('button, .amp, .deck')) solo(false); } }, part.about, h('div', { class: 'desk' }, stand, hint, part.lyrics)), figs);
-  let unit = null, look = { l: 0, r: 0, p: 0 }, heard = 0, running = 0, then = 0, quiet = -1e9, awake = null, silent = 0, rest = 0;
-  function build() { const digital = ctx.vu() === 'digital'; for (const k of keys) attr(k.el, 'aria-pressed', k.id === (digital ? 'digital' : 'needle')); amp.className = 'amp ' + (digital ? 'digital' : 'needles'); attr(box, 'data-look', digital ? 'digital' : 'needles'); const [how, name] = display(ctx.tube()); raw(shows.firstChild, name); unit = digital ? spectrum(how) : needles(); unit.source(ctx.player(), ctx.song()?.quality); amp.replaceChildren(unit.el, power, ...player.buttons, ...digital ? [shows] : [], ...keys.map(k => k.el)); ctx.listen(); stack(); unit.move(look, .016, performance.now()); wake(); }
+  body.append(part.back, h('div', { class: 'head' }, back, name, h('div', { class: 'tools' }, part.button)), h('div', { class: 'hall', onclick: e => { if (alone() && !e.target.closest('button, .amp, .deck')) away(); } }, part.about, h('div', { class: 'desk' }, part.lyrics, stand, hint)), figs);
+  const unplug = cord(body.querySelector('.hall'), pocket.el, amp);
+  let unit = null, look = { l: 0, r: 0, p: 0 }, heard = 0, running = 0, then = 0, quiet = ctx.player() ? performance.now() : -1e9, awake = !!ctx.player(), silent = 0, rest = 0;
+  function build() { const digital = ctx.vu() === 'digital'; for (const k of keys) attr(k.el, 'aria-pressed', k.id === (digital ? 'digital' : 'needle')); amp.className = 'amp ' + (digital ? 'digital' : 'needles'); attr(box, 'data-look', digital ? 'digital' : 'needles'); pocket.dress(digital ? 'digital' : 'needles'); stage.dress(digital ? 'digital' : 'needles'); const [how, name] = display(ctx.tube()); raw(shows.firstChild, name); unit = digital ? spectrum(how) : needles(); unit.source(ctx.player(), ctx.song()?.quality); amp.replaceChildren(unit.el, power, ...digital ? [shows] : [], ...keys.map(k => k.el)); ctx.listen(); stack(); unit.move(look, .016, performance.now()); wake(); }
   function step(now) {
     if (then && now - then < 12) { running = requestAnimationFrame(step); return; }   // a fast monitor needs no more than this
     running = 0; const dt = Math.min(.1, then ? (now - then) / 1000 : .016), x = performance.now() - heard < 250 ? look : { l: 0, r: 0, p: 0 }; then = now; if (x.l + x.r > .0005) quiet = now;
@@ -147,16 +152,15 @@ export function vuPage(body, m, x, ctx) {
   const wake = () => { running ||= requestAnimationFrame(step); };
   const stat = (id, label) => { const v = h('b'), t = h('span'); figs.append(h('button', { onclick: () => ctx.open(id) }, h('span', { text: label }), v, t)); return (value, more, lv) => { set(v, value); set(t, more); attr(t, 'data-level', lv || ''); }; };
   const cpu = stat('cpu', 'Processor'), gpu = discrete(x) ? stat('gpu', 'Graphics') : null, mem = stat('memory', 'Memory');
-  build();
+  attr(amp, 'data-on', awake); document.body.classList.add('solo'); build();
   const page = y => {
     const p = ctx.player(); if (p) raw(name, p); else set(name, 'All sound'); unit.source(p, ctx.song()?.quality); silent = p && ctx.song()?.playing && performance.now() - quiet > 4000 ? silent + 1 : 0; hint.hidden = silent < 3;
     const g = discrete(y); cpu(num(y.cpu.load) + '%', y.cpu.temp ? temp(y.cpu.temp) : '', level('cpu', y.cpu.temp)); if (g) gpu?.(num(g.load) + '%', temp(g.temp), level('gpu', g.temp)); mem(num(y.memory.used / y.memory.total * 100) + '%', '', '');
   };
   page.hear = x => { look = x; heard = performance.now(); if (x.l + x.r > .0005 || running) wake(); };
-  page.song = song => { part.show(song); unit.source(ctx.player(), song?.quality); player.show(song); stack(); }; page.words = part.words; page.song(ctx.song()); const clock = setInterval(() => deck.tick(), 200);
+  page.song = song => { part.show(song); unit.source(ctx.player(), song?.quality); stack(); }; page.words = part.words; page.song(ctx.song()); const clock = setInterval(() => deck.tick(), 200);
   page.moved = () => { deck.tick(); part.moved(); };
   page.volume = x => deck.volume(x);
-  page.back = () => alone() && (solo(false), true);
-  page.stop = () => { part.stop(); clearInterval(clock); document.body.classList.remove('solo'); clearTimeout(rest); cancelAnimationFrame(running); };
+  page.stop = () => { part.stop(); unplug(); clearInterval(clock); document.body.classList.remove('solo'); clearTimeout(rest); cancelAnimationFrame(running); };
   return page;
 }

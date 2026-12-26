@@ -2,15 +2,14 @@
 // stays for a while when that is paused; a click opens the music page.
 import { h, raw, css } from './util.js';
 import { smallMeter } from './vu.js';
-import { better, controls } from './song.js';
+import { controls, coverOf } from './song.js';
 
 export function tunePanel(ctx) {
   const art = h('span', { class: 'art' }), title = h('b'), by = h('span', { class: 'by' }), done = h('i'), gone = h('span', { class: 'gone' }, done), mini = h('span'), grade = h('span', { class: 'grade' }), keys = controls(ctx);
   const el = h('div', { class: 'tune', id: 'sec-vu', hidden: true, onclick: ctx.open }, h('button', { class: 'open', 'aria-label': 'Open the music page' }), art, h('div', { class: 'what' }, title, by, keys.el), h('div', { class: 'far' }, gone, grade), mini);
   let unit, kind, shown, then = 0, sum = null;
   function dress(src) {
-    art.replaceChildren(); if (!src) return;
-    const img = h('img', { alt: '', draggable: 'false', src }); img.onload = () => { const cut = better(img); if (cut) img.src = cut; }; img.onerror = () => img.remove(); art.append(img);
+    art.replaceChildren(); coverOf(src).then(img => { if (img && src === shown) art.replaceChildren(h('img', { alt: '', draggable: 'false', src: img.src })); });
   }
   return { el, get on() { return !el.hidden; },
     /** `still`: without the meter, when nothing is heard or while a game runs. */

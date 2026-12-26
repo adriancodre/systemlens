@@ -14,7 +14,7 @@ internal sealed class Settings
     /// <summary>Whether the brightness follows what was chosen before at this time of the day; what was learned, by monitor.</summary>
     public bool LightLearns { get; set; } = true;
     public Dictionary<string, LightMemory> Lights { get; set; } = [];
-    /// <summary>Whether the touch screen is restarted after sleep, for those that do not answer any more.</summary>
+    /// <summary>Whether the touch screen is restarted when the screens are on again, for those that do not answer any more.</summary>
     public bool RestartTouch { get; set; }
     /// <summary>Whether pictures of games that are not on the disk may be looked up in the public Steam store.</summary>
     public bool GamePictures { get; set; } = true;

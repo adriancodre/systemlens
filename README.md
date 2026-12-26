@@ -34,18 +34,20 @@ machine, and each part lights up with its own load.
   game. You can turn that off. Counting frames needs administrator access.
 - **Sound meters** in the manner of nineties hi-fi: two needles behind warmly lit glass, or a fluorescent spectrum of 24 bands with
   six displays, among them dots, held peaks, twelve bands with the total level, and rain. They open by themselves when Spotify or
-  TIDAL plays and no game runs, or from the button in the top bar. The cover, title and artist appear beside them, and the keys on the
-  front go to the previous or next song and pause it; held down they run through the song, and a touch on its line goes to that place.
-  A click on the meters fills the screen with them, below a player of the same line with the song on its display, keys, and a knob for
-  the volume of Windows. While music plays, the main screen shows the song with a small meter under the motherboard. SystemLens
+  TIDAL plays and no game runs, or from the button in the top bar, and fill the screen below a player of the same line with the song
+  on its display, keys, and a knob for the volume of Windows. The keys go to the previous or next song and pause it; held down they run
+  through the song, and a touch on its line goes to that place. A click anywhere else opens the page of the song, with the cover on a
+  pocket player plugged into the meter, and the lyrics on a slim karaoke machine above it; the power key or `Esc` leads back. While
+  music plays, the main screen shows the song with a small meter under the motherboard, and a click there opens the devices. SystemLens
   listens to the player only while a meter is on the screen and only to measure it: nothing is recorded or sent. 0 dB is a full-scale
   tone.
 - **More about the song.** With TIDAL, its quality, such as 24-bit 44.1kHz, comes from the end of TIDAL's own player log, and a sharper
   cover from the pictures TIDAL has already stored, when the right one is there. Both are only read, on your computer. **Lyrics** follow
   the song when you turn them on: then its title, artist, album and length are sent to [LRCLIB](https://lrclib.net/), a public library.
   Not every song is there.
-- **Wakes the touch screen.** Some touch monitors stop answering after sleep until their USB cable is pulled. SystemLens can restart
-  just that USB port instead, after every sleep or from the settings. It is off at first and needs administrator access.
+- **Wakes the touch screen.** Some touch monitors stop answering until their USB cable is pulled. SystemLens can restart just that USB
+  port instead: each time the screens come back on, or by hand from the settings or the small icon next to the clock. The first is
+  off until you turn it on, and both need administrator access.
 - **Made for a second monitor.** It opens full screen where you left it, returns there after sleep, and minimizes with a
   click or `Ctrl+M`. It stays out of the taskbar: the small icon next to the clock shows and hides it.
 - **Works with what it finds.** A machine without a sensor simply does not show that reading. If your board has no names

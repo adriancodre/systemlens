@@ -11,11 +11,12 @@ import { PACE, settle } from './pace.js';
 import { gamePage } from './game.js';
 import { vuPage } from './vu.js';
 import { tunePanel } from './tune.js';
+import { coverOf } from './song.js';
 import { GLANCE, QUIET, placeGlance } from './glance.js';
 
 const host = window.chrome?.webview, grid = document.getElementById('grid'), bar = document.getElementById('bar'), layer = document.getElementById('layer'), drawer = document.getElementById('drawer'), q = new URLSearchParams(location.search);
 export const state = { settings: { palette: q.get('palette') ?? 'titanium', lang: q.get('lang') ?? 'en', view: q.get('view') ?? 'detailed', pattern: q.get('bg') ?? 'traces', beside: q.get('beside') ?? 'parts', pace: 'medium', hidden: [], hiddenGlance: QUIET, window: 300, fahrenheit: false, bits: false, names: {} }, machine: null, snap: null, window: null };
-let pictures = null, volume = null, player = null, song = null, tune = null; const live = new Map(), ctx = { send, open: id => openDetail(id), close: () => closeDetail(), ui: patch => actions.ui(patch), vu: () => state.settings.vu, tube: () => state.settings.tube, listen: () => listen(), player: () => player, song: () => song, volume: () => volume,
+let pictures = null, volume = null, player = null, song = null, tune = null; const live = new Map(), ctx = { send, open: id => openDetail(id), close: () => closeDetail(), turn: fn => zoom('turn', 'vu', fn), ui: patch => actions.ui(patch), vu: () => state.settings.vu, tube: () => state.settings.tube, listen: () => listen(), player: () => player, song: () => song, volume: () => volume,
   at: () => song ? Math.min(song.duration || Infinity, song.position + (song.playing ? performance.now() - song.since : 0)) : 0,
   scrub(ms) { if (!song?.duration) return; song.position = Math.min(song.duration - 1000, Math.max(0, ms)); song.since = performance.now(); if (open === 'vu') detail.moved(); else showTune(); },   // only shows it
   seek(ms) { ctx.scrub(ms); if (song) send('seek', Math.round(song.position)); },
@@ -104,10 +105,14 @@ const place = id => document.getElementById('sec-' + (id === 'game' ? 'gpu' : id
 const root = document.documentElement, mark = el => { grid.querySelector('.from')?.classList.remove('from'); el?.classList.add('from'); };
 function zoom(way, id, fn) {
   const turn = ++zooms, end = () => { if (turn === zooms) { mark(null); delete root.dataset.zoom; } };
+  if (id === 'vu') way = { in: 'rise', out: 'sink' }[way] ?? way;   // the devices come as a whole, out of the song on the main screen
+  if (way === 'rise') { const q = tune?.on && tune.el.getBoundingClientRect(); root.style.setProperty('--from', q?.width ? `${Math.round(q.x + q.width / 2)}px ${Math.round(q.y + q.height / 2)}px` : '50% 50%'); }
   root.dataset.zoom = way; mark(way === 'in' ? place(id) : null);
-  const t = change(() => { fn(); mark(way === 'out' ? place(id) : null); });
+  const t = change(() => { fn(); mark(way === 'out' ? place(id) : null); if (id === 'vu') return drawn(); });
   t ? t.finished.then(end, end) : end();
 }
+/** The pictures of the page that is about to appear, so that it comes complete. It does not wait long for them. */
+const drawn = () => Promise.race([new Promise(r => setTimeout(r, 250)), Promise.resolve(song?.cover && coverOf(song.cover)).then(() => Promise.all([...layer.querySelectorAll('img')].map(i => i.decode().catch(() => {}))))]);
 function change(fn) {
   if (!document.startViewTransition || document.hidden) { fn(); return null; }
   const t = document.startViewTransition(fn);   // the browser may skip the animation, for example mid-resize; the update itself still runs
@@ -150,6 +155,7 @@ function toggleSettings() { if (!state.snap) return; change(() => { const on = d
 function toast(text) { const t = h('div', { class: 'toast', role: 'status', text }); document.body.append(t); setTimeout(() => t.remove(), 6000); }
 
 addEventListener('keydown', e => {
+  if (e.key === 'Tab') { e.preventDefault(); return; }   // an instrument, not a form: nothing here is walked through
   if (e.key === 'Escape') open ? detail.back?.() || closeDetail() : drawer.hidden || toggleSettings();
   else if (e.key === 'F11') send('fullscreen'); else if (e.ctrlKey && e.key.toLowerCase() === 'm') send('minimize'); else if (e.ctrlKey && e.key === ',') toggleSettings(); else return;
   e.preventDefault();

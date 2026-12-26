@@ -12,7 +12,8 @@ namespace SystemLens;
 /// </summary>
 internal static partial class TouchScreen
 {
-    internal sealed record Place(string Hub, int Port, int Vendor, int Product);
+    internal sealed record Place(string Hub, int Port, int Vendor, int Product, DateTime Connected);
+    private static int _waiting;
 
     /// <summary>The touch screens on USB. Those built into laptops are usually connected in another way and are left out.</summary>
     public static List<Place> Find()
@@ -49,9 +50,16 @@ internal static partial class TouchScreen
             uint port = 0, size = 4;
             var id = Ids().Match(IdOf(node));
             if (!id.Success || CM_Get_DevNode_Registry_Property(node, 0x1D, out _, ref port, ref size, 0) != 0 || port == 0) return null;
-            return new(hub, (int)port, Convert.ToInt32(id.Groups[1].Value, 16), Convert.ToInt32(id.Groups[2].Value, 16));
+            return new(hub, (int)port, Convert.ToInt32(id.Groups[1].Value, 16), Convert.ToInt32(id.Groups[2].Value, 16), Connected(node));
         }
         return null;
+    }
+
+    private static DateTime Connected(uint node)
+    {
+        var key = new PropertyKey { Set = new("83da6326-97a6-4088-9453-a1923f573b29"), Id = 102 };   // when the device was last connected
+        uint size = 8;
+        return CM_Get_DevNode_Property(node, ref key, out _, out var at, ref size, 0) == 0 ? DateTime.FromFileTimeUtc(at) : default;
     }
 
     private static string IdOf(uint node)
@@ -83,14 +91,29 @@ internal static partial class TouchScreen
         if (BitConverter.ToUInt32(port, 4) is not 0 and var status) throw new InvalidOperationException($"The hub answered {status:X8}.");
     }
 
-    /// <summary>Restarts every touch screen on USB; after sleep it may take a while until they are back. Returns how many were restarted.</summary>
-    public static async Task<int> RestartAllAsync(TimeSpan patience)
+    /// <summary>
+    /// Restarts the touch screens once they are back. When the screens come on again, a touch screen connects anew by itself some 10 to 15
+    /// seconds later, and a restart before that is lost.
+    /// </summary>
+    public static async Task RestartAfterWakeAsync()
     {
-        var until = DateTime.UtcNow + patience;
-        List<Place> places;
-        while ((places = Find()).Count == 0 && DateTime.UtcNow < until) await Task.Delay(1000);
+        if (Interlocked.Exchange(ref _waiting, 1) == 1) return;
+        try { await UntilBack(DateTime.UtcNow.AddSeconds(-5), TimeSpan.FromSeconds(25), () => Find().Select(p => p.Connected).DefaultIfEmpty().Max()); RestartAll(); }
+        finally { _waiting = 0; }
+    }
+
+    /// <summary>Waits until four seconds after the last connection since then, or as long as told when there is none.</summary>
+    internal static async Task UntilBack(DateTime since, TimeSpan most, Func<DateTime> connected)
+    {
+        for (var until = DateTime.UtcNow + most; DateTime.UtcNow < until; await Task.Delay(500))
+            if (connected() is var at && at > since && DateTime.UtcNow - at > TimeSpan.FromSeconds(4)) return;
+    }
+
+    /// <summary>Restarts every touch screen on USB and returns how many that were.</summary>
+    public static int RestartAll()
+    {
         var done = 0;
-        foreach (var place in places)
+        foreach (var place in Find())
         {
             try { Restart(place); done++; Log.Note($"touch screen {place.Vendor:X4}:{place.Product:X4} on port {place.Port} restarted"); }
             catch (Exception e) when (e is Win32Exception or InvalidOperationException) { Log.Once("touch screen", e); }
@@ -101,6 +124,7 @@ internal static partial class TouchScreen
     [GeneratedRegex(@"VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", RegexOptions.IgnoreCase)] private static partial Regex Ids();
 
     [StructLayout(LayoutKind.Sequential)] private struct RawDevice { public IntPtr Handle; public uint Kind; }
+    [StructLayout(LayoutKind.Sequential)] private struct PropertyKey { public Guid Set; public uint Id; }
     [DllImport("user32.dll")] private static extern uint GetRawInputDeviceList([Out] RawDevice[]? list, ref uint count, uint size);
     [DllImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW")] private static extern uint GetRawInputDeviceInfo(IntPtr device, uint what, [In, Out] uint[] data, ref uint size);
     [DllImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW", CharSet = CharSet.Unicode)] private static extern uint GetRawInputDeviceInfo(IntPtr device, uint what, [In, Out] char[] data, ref uint size);
@@ -108,6 +132,7 @@ internal static partial class TouchScreen
     [DllImport("cfgmgr32.dll")] private static extern int CM_Get_Parent(out uint parent, uint node, uint flags);
     [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_Device_IDW", CharSet = CharSet.Unicode)] private static extern int CM_Get_Device_ID(uint node, StringBuilder text, int length, uint flags);
     [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_DevNode_Registry_PropertyW")] private static extern int CM_Get_DevNode_Registry_Property(uint node, uint property, out uint kind, ref uint value, ref uint size, uint flags);
+    [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_DevNode_PropertyW")] private static extern int CM_Get_DevNode_Property(uint node, ref PropertyKey key, out uint kind, out long value, ref uint size, uint flags);
     [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_Device_Interface_List_SizeW", CharSet = CharSet.Unicode)] private static extern int CM_Get_Device_Interface_List_Size(out uint length, ref Guid kind, string id, uint flags);
     [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_Device_Interface_ListW", CharSet = CharSet.Unicode)] private static extern int CM_Get_Device_Interface_List(ref Guid kind, string id, [Out] char[] list, uint length, uint flags);
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)] private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint how, uint flags, IntPtr template);
