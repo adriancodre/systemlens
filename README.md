@@ -26,9 +26,10 @@ machine, and each part lights up with its own load.
   isometric grid, circuit board, honeycomb, perforated steel or carbon fiber.
 - **Made for games too.** The frame rate and its *1 % low* appear while a game runs, counted by Windows itself: nothing is
   loaded into the game. This needs administrator access.
-- **Monitor brightness** from the settings, on monitors that accept it over the video cable (DDC/CI). On Auto it learns
-  from the slider what you like at each hour, at the desk and in games, and moves there slowly. The ring in the top bar shows where
-  the monitor is; press it to turn Auto on or off, and the percentage for the slider.
+- **Monitor brightness** from the settings, on monitors that accept it over the video cable (DDC/CI). It stays
+  as you set it. On Auto it also learns: once you had about the same brightness in an hour on two days, at the desk or in games, it
+  moves there slowly by itself, and back afterwards. The ring in the top bar shows where the monitor is; press it to turn Auto on or
+  off, and the percentage for the slider.
 - **Knows the game you play.** Its cover and frame rate appear beside the graphics figures, and a click opens a page in the colors
   of the game. Pictures come from the disk when Steam has them there; otherwise the public Steam store is asked by the name of the
   game. You can turn that off. Counting frames needs administrator access.

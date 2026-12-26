@@ -10,6 +10,23 @@ namespace SystemLens;
 /// <param name="Seek">Whether the player lets others move the position.</param>
 internal sealed record Song(string Key, string Title, string Artist, string Album, bool Playing, long Position, long Duration, bool Sure, bool Back = false, bool Ahead = false, string? Quality = null, bool Seek = false);
 
+/// <summary>Tells a short gap from the end: something that is missing counts as gone only after a while.</summary>
+public sealed class Gap(long longest)
+{
+    private long? _since;
+
+    public bool Open => _since is not null;
+
+    /// <summary>Whether it is missing now, but not for long enough to believe it.</summary>
+    public bool Bridges(bool missing, long now)
+    {
+        if (!missing) { _since = null; return false; }
+        if (now - (_since ??= now) < longest) return true;
+        _since = null;
+        return false;
+    }
+}
+
 /// <summary>The song a music player tells Windows about, as in the volume panel of the taskbar.</summary>
 internal sealed class NowPlaying(Action<Song?, int> changed, Action<string?> playing) : IDisposable
 {
@@ -21,6 +38,7 @@ internal sealed class NowPlaying(Action<Song?, int> changed, Action<string?> pla
     private readonly SemaphoreSlim _soon = new(0);
     private string? _followed, _quality;
     private long _heard;
+    private readonly Gap _gap = new(5000);
     private Song? _song;
     private int _turn;                    // goes up with every new picture
     private long _seen, _told, _reported = -1, _reportedAt;
@@ -75,7 +93,7 @@ internal sealed class NowPlaying(Action<Song?, int> changed, Action<string?> pla
         {
             while (true)
             {
-                await _soon.WaitAsync(1000, _stop.Token);
+                await _soon.WaitAsync(_gap.Open ? 250 : 1000, _stop.Token);
                 try { await LookAsync(_player); }
                 catch (Exception e) when (e is not OperationCanceledException) { Log.Once("song", e); }   // the player closed meanwhile, or Windows has no such service
             }
@@ -91,10 +109,14 @@ internal sealed class NowPlaying(Action<Song?, int> changed, Action<string?> pla
         var time = Environment.TickCount64;
         if (player is not null) (_followed, _heard) = (player, time);
         var session = _followed is null ? null : all.Where(s => Is(s, _followed)).OrderByDescending(Plays).FirstOrDefault();
-        if (player is null && (session is null || time - _heard > 600_000 || session.GetPlaybackInfo().PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused && !Plays(session))) (_followed, session) = (null, null);   // a paused song stays for ten minutes, so that it can be started again
-        _session = session;
+        var over = player is null && time - _heard > 600_000;   // a paused song stays for ten minutes, so that it can be started again
+        if (over || player is null && session is not null && session.GetPlaybackInfo().PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused && !Plays(session)) session = null;
         var about = session is null ? null : await session.TryGetMediaPropertiesAsync();
-        if (session is null || string.IsNullOrWhiteSpace(about?.Title))
+        var missing = session is null || string.IsNullOrWhiteSpace(about?.Title);
+        if (_gap.Bridges(missing && _song is not null && !over, time)) return;   // between two songs a player may have none for a moment: the last one stays
+        _session = session;
+        if (session is null && player is null) _followed = null;
+        if (missing || session is null || about is null)
         {
             if (_song is null) return;
             (_song, _cover, _hash, _quality) = (null, null, null, null);

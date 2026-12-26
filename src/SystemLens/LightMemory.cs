@@ -1,71 +1,42 @@
 namespace SystemLens;
 
-/// <summary>A brightness that is right from this minute of the day on. The ones nobody chose yet are guesses.</summary>
-public sealed record LightPoint(int Minute, int Value, bool Learned = true);
+/// <summary>The brightness somebody had chosen in one hour of one day.</summary>
+public sealed record LightDay(DateOnly Day, int Value);
 
 /// <summary>
-/// What somebody likes the brightness of one monitor to be over the day, at the desk and in games. Every value chosen by hand
-/// is kept with its time. It holds until an hour before the next one and then moves there slowly.
+/// What somebody likes the brightness of one monitor to be in each hour, at the desk and in games. An hour is learned when about the same
+/// was chosen there on two days. Before that there is no value for it, not even a guess, and the monitor is left as it is.
 /// </summary>
 public sealed class LightMemory
 {
-    private const int Day = 1440, Ramp = 60, Morning = 7 * 60, Evening = 22 * 60;
+    private const int Same = 10;
 
-    public List<LightPoint> Desk { get; set; } = [];
-    public List<LightPoint> Game { get; set; } = [];
+    /// <summary>For each hour what was chosen on the last two days it was used.</summary>
+    public Dictionary<int, List<LightDay>> DeskHours { get; set; } = [];
+    public Dictionary<int, List<LightDay>> GameHours { get; set; } = [];
 
-    /// <summary>Starts from the brightness the monitor has: a quarter of it at night and as dark as it gets in games, until told better.</summary>
-    public static LightMemory From(int usual) => new()
+    /// <summary>The brightness that was set by hand, which holds outside the learned hours. None as long as nobody set it.</summary>
+    public int? Chosen { get; set; }
+    /// <summary>Where a learned hour has moved the monitor to, or none while it is as it was set by hand.</summary>
+    public int? Moved { get; set; }
+
+    /// <summary>The learned brightness of an hour, or none.</summary>
+    public int? At(bool playing, int hour) =>
+        (playing ? GameHours : DeskHours).GetValueOrDefault(hour) is [var before, var last] && Math.Abs(before.Value - last.Value) <= Same ? last.Value : null;
+
+    /// <summary>Notes what was chosen in this hour. The last value of a day counts, and one that is far from the day before makes the hour unknown again.</summary>
+    public void Note(bool playing, DateTime time, int value)
     {
-        Desk = [new(Morning, usual, false), new(Evening, Share(usual, .25), false)],
-        Game = [new(Morning, 0, false), new(Evening, 0, false)],
-    };
-
-    private static int Share(int value, double part) => (int)Math.Round(value * part, MidpointRounding.AwayFromZero);
-    private static int Ahead(int from, int to) => ((to - from) % Day + Day) % Day;
-
-    public int At(bool playing, int minute)
-    {
-        var points = playing ? Game : Desk;
-        var now = points.MinBy(p => Ahead(p.Minute, minute))!;
-        if (points.Count == 1) return now.Value;
-        var next = points.Where(p => p != now).MinBy(p => Ahead(minute, p.Minute))!;
-        var ramp = Math.Min(Ramp, Ahead(now.Minute, next.Minute));
-        var left = Ahead(minute, next.Minute);
-        return left >= ramp ? now.Value : now.Value + Share(next.Value - now.Value, (ramp - left) / (double)ramp);
-    }
-
-    private (List<LightPoint> Desk, List<LightPoint> Game, bool Playing, DateTime Time)? _before;
-
-    /// <summary>Learns, unless the last value was only tried out: one that is changed again within ten minutes leaves no trace.</summary>
-    public void Learn(bool playing, DateTime time, int value)
-    {
-        if (_before is { } last && last.Playing == playing && (time - last.Time).Duration() < TimeSpan.FromMinutes(10)) (Desk, Game) = ([.. last.Desk], [.. last.Game]);
-        else _before = ([.. Desk], [.. Game], playing, time);
-        _before = _before.Value with { Time = time };
-        Learn(playing, (int)time.TimeOfDay.TotalMinutes, value);
-    }
-
-    public void Learn(bool playing, int minute, int value)
-    {
-        value = Math.Clamp(value, 0, 100);
-        var points = playing ? Game : Desk;
-        var now = points.MinBy(p => Ahead(p.Minute, minute))!;
-        if (!now.Learned)   // a guess gives way for its whole part of the day
-        {
-            points[points.IndexOf(now)] = now with { Value = value, Learned = true };
-        }
-        points.RemoveAll(p => Ahead(p.Minute, minute) <= Ramp);
-        // What comes within the hour would move the light away again at once: it has to wait, unless something follows it closely.
-        foreach (var soon in points.Where(p => Ahead(minute, p.Minute) <= Ramp).ToList())
-        {
-            points.Remove(soon);
-            var later = (minute + 2 * Ramp) % Day;
-            if (points.All(p => Ahead(minute, p.Minute) > 3 * Ramp)) points.Add(soon with { Minute = later });
-        }
-        points.Add(new(minute, value));
+        var hours = playing ? GameHours : DeskHours;
+        var day = DateOnly.FromDateTime(time);
+        var days = hours.TryGetValue(time.Hour, out var known) ? known : hours[time.Hour] = [];
+        days.RemoveAll(d => d.Day == day);
+        days.Add(new(day, Math.Clamp(value, 0, 100)));
+        if (days.Count > 2) days.RemoveRange(0, days.Count - 2);
     }
 
     /// <summary>Whether a settings file somebody edited still makes sense.</summary>
-    public bool Valid => Desk is { Count: > 0 } && Game is { Count: > 0 } && Desk.Concat(Game).All(p => p is { Minute: >= 0 and < Day, Value: >= 0 and <= 100 });
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Valid => DeskHours is not null && GameHours is not null && Chosen is null or >= 0 and <= 100 && Moved is null or >= 0 and <= 100
+        && DeskHours.Concat(GameHours).All(h => h is { Key: >= 0 and < 24, Value: not null } && h.Value.All(d => d is { Value: >= 0 and <= 100 }));
 }
