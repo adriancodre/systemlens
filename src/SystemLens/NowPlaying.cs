@@ -52,9 +52,6 @@ internal sealed class NowPlaying(Action<Song?, int> changed, Action<Player?> pla
     /// <summary>The player that is heard, or nothing.</summary>
     public string? Player { set => _player = value; }
     public byte[]? Cover => _cover;
-    /// <summary>Whether YouTube in a browser counts as a player.</summary>
-    public bool YouTube { get => _youTube; set => _youTube = value; }
-    private volatile bool _youTube = true;
 
     public void Start() => _ = Task.Run(RunAsync);
     public void Dispose() => _stop.Cancel();
@@ -155,9 +152,10 @@ internal sealed class NowPlaying(Action<Song?, int> changed, Action<Player?> pla
     private async Task<List<(Player Player, GlobalSystemMediaTransportControlsSession Session)>> KnownAsync(IReadOnlyList<GlobalSystemMediaTransportControlsSession> sessions)
     {
         var all = sessions.Select(s => (Id: s.SourceAppUserModelId, Session: s)).ToList();
-        var known = Players.Music.SelectMany(p => all.Where(s => Players.OfId(Players.Music, s.Id) == p).Select(s => (p, s.Session))).ToList();
-        _tube.Forget(id => !_youTube || !_gap.Open && all.TrueForAll(s => s.Id != id));
-        if (!_youTube) return known;
+        var known = Players.Music.Where(p => Players.Wanted(p.Name)).SelectMany(p => all.Where(s => Players.OfId(Players.Music, s.Id) == p).Select(s => (p, s.Session))).ToList();
+        var tube = Players.Wanted(Players.YouTube);
+        _tube.Forget(id => !tube || !_gap.Open && all.TrueForAll(s => s.Id != id));
+        if (!tube) return known;
         foreach (var (id, session) in all)
         {
             if (Players.OfId(Players.Music, id) is not null || Players.OfId(Players.Browsers, id) is not { } browser) continue;

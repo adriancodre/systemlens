@@ -27,8 +27,8 @@ machine, and each part lights up with its own load.
 - **Made for games too.** The frame rate and its *1 % low* appear while a game runs, counted by Windows itself: nothing is
   loaded into the game. This needs administrator access.
 - **Monitor brightness** from the settings, on monitors that accept it over the video cable (DDC/CI). It stays
-  as you set it. On Auto it also learns: once you had about the same brightness in an hour on two days, at the desk or in games, it
-  moves there slowly by itself, and back afterwards. The ring in the top bar shows where the monitor is; press it to turn Auto on or
+  as you set it. On Auto it also learns: once you had about the same brightness in an hour on two days, it moves there slowly by
+  itself, and back afterwards. While a game runs it goes to 0 %, or to what you last set in a game, and then back. The ring in the top bar shows where the monitor is; press it to turn Auto on or
   off, and the percentage for the slider.
 - **Knows the game you play.** Its cover and frame rate appear beside the graphics figures, and a click opens a page in the colors
   of the game. Pictures come from the disk when Steam has them there; otherwise the public Steam store is asked by the name of the
@@ -45,15 +45,16 @@ machine, and each part lights up with its own load.
 - **Players it knows:** Spotify, TIDAL and YouTube in Chrome are tested. Edge, Firefox, Brave, Opera and Vivaldi with YouTube, and Apple
   Music, Deezer, Amazon Music, foobar2000, MusicBee and AIMP are recognized by name but not tested yet. Windows does not say which site a
   browser plays, so YouTube is recognized by the title of the browser window, only on your computer: a video that starts in a tab behind
-  another one appears once you have looked at it. Everything else in a browser is left alone, and you can turn YouTube off in the settings.
+  another one appears once you have looked at it. Everything else in a browser is left alone. Each player has a
+  switch in the settings.
 - **More about the song.** With TIDAL, its quality, such as 24-bit 44.1kHz, comes from the end of TIDAL's own player log, and a sharper
   cover from the pictures TIDAL has already stored, when the right one is there. Both are only read, on your computer. **Lyrics** follow
   the song when you turn them on: then its title, artist, album and length are sent to [LRCLIB](https://lrclib.net/), a public library.
   A YouTube video is only asked about when its title or channel looks like that of a song.
   Not every song is there.
 - **Wakes the touch screen.** Some touch monitors stop answering until their USB cable is pulled. SystemLens can restart just that USB
-  port instead: each time the screens come back on, or by hand from the settings or the small icon next to the clock. The first is
-  off until you turn it on, and both need administrator access.
+  port instead: each time the screens come back on, and twice more within three minutes until it feels a finger, or by hand from the
+  settings or the small icon next to the clock. The first is off until you turn it on, and both need administrator access.
 - **Made for a second monitor.** It opens full screen where you left it, returns there after sleep, and minimizes with a
   click or `Ctrl+M`. It stays out of the taskbar: the small icon next to the clock shows and hides it.
 - **Works with what it finds.** A machine without a sensor simply does not show that reading. If your board has no names

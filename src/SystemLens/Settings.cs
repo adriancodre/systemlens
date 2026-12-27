@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace SystemLens;
 
@@ -18,7 +19,9 @@ internal sealed class Settings
     public bool RestartTouch { get; set; }
     /// <summary>Whether pictures of games that are not on the disk may be looked up in the public Steam store.</summary>
     public bool GamePictures { get; set; } = true;
-    public bool YouTube { get; set; } = true;   // in a browser
+    /// <summary>The names of the music players that are not wanted.</summary>
+    public List<string> PlayersOff { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? YouTube { get; set; }   // the only such switch of 0.3.0
     public bool Fullscreen { get; set; } = true;
     public string? DisplayId { get; set; }
     public int[]? Bounds { get; set; }
@@ -29,9 +32,17 @@ internal sealed class Settings
 
     public static Settings Load()
     {
-        try { if (System.IO.File.Exists(File)) return JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(File)) ?? new(); }
+        try { if (System.IO.File.Exists(File)) return Renew(JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(File)) ?? new()); }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Once("settings", e); }
         return new();
+    }
+
+    internal static Settings Renew(Settings old)
+    {
+        old.PlayersOff ??= [];
+        if (old.YouTube == false && !old.PlayersOff.Contains(Players.YouTube)) old.PlayersOff.Add(Players.YouTube);
+        old.YouTube = null;
+        return old;
     }
 
     public void Save()

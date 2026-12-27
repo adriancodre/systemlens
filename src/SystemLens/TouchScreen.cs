@@ -13,7 +13,6 @@ namespace SystemLens;
 internal static partial class TouchScreen
 {
     internal sealed record Place(string Hub, int Port, int Vendor, int Product, DateTime Connected);
-    private static int _waiting;
 
     /// <summary>The touch screens on USB. Those built into laptops are usually connected in another way and are left out.</summary>
     public static List<Place> Find()
@@ -91,22 +90,50 @@ internal static partial class TouchScreen
         if (BitConverter.ToUInt32(port, 4) is not 0 and var status) throw new InvalidOperationException($"The hub answered {status:X8}.");
     }
 
+    /// <summary>A finger was felt, so the touch screen answers.</summary>
+    public static void Touched()
+    {
+        var now = DateTime.UtcNow;
+        if (_wokeAt is { } woke) { _wokeAt = null; Log.Note($"touch screen answers, {(now - woke).TotalSeconds:0} s after the screens came on"); }
+        Volatile.Write(ref _touched, now.Ticks);
+    }
+    private static long _touched;
+    private static DateTime? _wokeAt;
+    private static CancellationTokenSource? _round;
+
     /// <summary>
     /// Restarts the touch screens once they are back. When the screens come on again, a touch screen connects anew by itself some 10 to 15
-    /// seconds later, and a restart before that is lost.
+    /// seconds later, and a restart before that is lost. One soon afterwards does not always help either, while the same one later does. So
+    /// it is done again twice, unless a finger was felt since the last connection.
     /// </summary>
     public static async Task RestartAfterWakeAsync()
     {
-        if (Interlocked.Exchange(ref _waiting, 1) == 1) return;
-        try { await UntilBack(DateTime.UtcNow.AddSeconds(-5), TimeSpan.FromSeconds(25), () => Find().Select(p => p.Connected).DefaultIfEmpty().Max()); RestartAll(); }
-        finally { _waiting = 0; }
+        var round = new CancellationTokenSource();
+        Interlocked.Exchange(ref _round, round)?.Cancel();   // the screens went off and on again meanwhile
+        _wokeAt = DateTime.UtcNow;
+        try { await RoundAsync(() => Find().Select(p => p.Connected).DefaultIfEmpty().Max(), () => new(Volatile.Read(ref _touched), DateTimeKind.Utc), () => RestartAll(), TimeSpan.FromSeconds(1), round.Token); }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <param name="second">How long a second is; shorter in a test.</param>
+    internal static async Task RoundAsync(Func<DateTime> connected, Func<DateTime> touched, Action restart, TimeSpan second, CancellationToken stop)
+    {
+        var began = DateTime.UtcNow;
+        await UntilBack(began - 5 * second, 25 * second, connected, second, stop);
+        foreach (var at in (int[])[0, 45, 150])
+        {
+            if (began + at * second - DateTime.UtcNow is { Ticks: > 0 } left) await Task.Delay(left, stop);
+            stop.ThrowIfCancellationRequested();
+            if (touched() > connected()) return;
+            restart();
+        }
     }
 
     /// <summary>Waits until four seconds after the last connection since then, or as long as told when there is none.</summary>
-    internal static async Task UntilBack(DateTime since, TimeSpan most, Func<DateTime> connected)
+    internal static async Task UntilBack(DateTime since, TimeSpan most, Func<DateTime> connected, TimeSpan second, CancellationToken stop)
     {
-        for (var until = DateTime.UtcNow + most; DateTime.UtcNow < until; await Task.Delay(500))
-            if (connected() is var at && at > since && DateTime.UtcNow - at > TimeSpan.FromSeconds(4)) return;
+        for (var until = DateTime.UtcNow + most; DateTime.UtcNow < until; await Task.Delay(second / 2, stop))
+            if (connected() is var at && at > since && DateTime.UtcNow - at > 4 * second) return;
     }
 
     /// <summary>Restarts every touch screen on USB and returns how many that were.</summary>

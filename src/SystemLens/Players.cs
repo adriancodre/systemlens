@@ -26,6 +26,14 @@ internal static class Players
         new("brave", "Brave", YouTube), new("opera", "Opera", YouTube), new("vivaldi", "Vivaldi", YouTube),
     ];
 
+    /// <summary>Everything there is a switch for in the settings.</summary>
+    public static readonly string[] Names = [.. Music.Take(2).Select(p => p.Name), YouTube, .. Music.Skip(2).Select(p => p.Name).Distinct()];
+
+    /// <summary>The players that were switched off: they are neither shown nor listened to.</summary>
+    public static IReadOnlyCollection<string> Off { get => _off; set => _off = [.. value]; }
+    private static volatile string[] _off = [];
+    public static bool Wanted(string name) => !_off.Contains(name);
+
     public static Player? OfId(Player[] some, string id) => some.FirstOrDefault(p => id.Contains(p.Id, StringComparison.OrdinalIgnoreCase));
     public static Player? MusicOf(string program) => Music.FirstOrDefault(p => program.StartsWith(p.Program, StringComparison.OrdinalIgnoreCase));
     /// <summary>Only the browser itself: msedgewebview2, for example, belongs to other programs.</summary>

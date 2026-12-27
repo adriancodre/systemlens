@@ -1,8 +1,8 @@
 namespace SystemLens;
 
 /// <summary>
-/// Leaves the monitor this window is on as bright as it was set, apart from the hours <see cref="LightMemory"/> has learned: there it
-/// moves slowly to the learned value, and afterwards back. A monitor that takes no orders is left alone, and the page gets darker instead. Everything here runs on the window thread,
+/// Leaves the monitor this window is on as bright as it was set, apart from games and the hours <see cref="LightMemory"/> has learned:
+/// there it goes to the value of the games at once, or slowly to the learned one, and afterwards back. A monitor that takes no orders is left alone, and the page gets darker instead. Everything here runs on the window thread,
 /// apart from the talk with the monitor.
 /// </summary>
 internal sealed class Dimmer(Settings settings, Action<bool> changed, TimeProvider? clock = null)
@@ -15,7 +15,7 @@ internal sealed class Dimmer(Settings settings, Action<bool> changed, TimeProvid
     private int? _goal, _hand;
     private DateTime _handAt, _retryAt;
     private (int From, int To, DateTime Since, bool Slow)? _move;
-    private (bool Playing, DateTime Hour)? _noted;
+    private DateTime? _noted;
     private bool _hardware, _playing, _handPlaying, _fresh, _settled, _busy, _fade, _closed;
     private int _turn;
 
@@ -25,6 +25,9 @@ internal sealed class Dimmer(Settings settings, Action<bool> changed, TimeProvid
 
     /// <summary>What is left of the light of the page, in percent. The lowest a monitor goes is often too bright for a dark room, so the end of its range darkens the page as well.</summary>
     public int? PageLight => _memory is null || Light is not { } light ? null : !_hardware ? Math.Max(light, 15) : light < 10 ? 50 + light * 5 : null;
+
+    /// <summary>Whether the brightness is that of the games, so that a change of it is meant for them.</summary>
+    private bool InGame => _playing && settings.LightLearns;
 
     private DateTime Now => (clock ?? TimeProvider.System).GetLocalNow().DateTime;
 
@@ -53,6 +56,7 @@ internal sealed class Dimmer(Settings settings, Action<bool> changed, TimeProvid
             Light = value;
             if (_hand is null && !_busy)   // somebody may have used the buttons of the monitor meanwhile: what it has now is what was set
             {
+                if (InGame && Far(_memory!.Moved, value)) (_memory.InGames, _memory.Moved) = (value.Value, value);
                 if (Far(_memory!.Moved, value)) _memory.Moved = null;
                 if (_memory.Moved is null && Far(_memory.Chosen, value)) _memory.Chosen = null;
                 if (Far(_goal, value)) (_goal, _move, _fresh, _handAt, _handPlaying) = (null, null, false, Now, _playing);
@@ -74,12 +78,12 @@ internal sealed class Dimmer(Settings settings, Action<bool> changed, TimeProvid
         if (_memory is null || Light is not { } light || !settings.LightLearns || _hand is not null || now < _retryAt) return;
         _settled = true;
         Learn(now);
-        if ((_memory.At(playing, now.Hour) ?? (playing ? _memory.At(false, now.Hour) : null)) is { } learned)   // a game nothing is known about stays as the desk
+        if ((playing ? _memory.InGames : _memory.At(now.Hour)) is { } known)
         {
-            if (_handPlaying == playing && now - _handAt < Held) return;   // what was just set stays for a while
+            if (!playing && !_handPlaying && now - _handAt < Held) return;   // what was just set stays for a while
             _memory.Chosen ??= light;
-            Move(learned, same, now);
-            if (_memory.Moved != _goal) { _memory.Moved = _goal; if (_goal == learned) settings.Save(); }
+            Move(known, same, now);
+            if (_memory.Moved != _goal) { _memory.Moved = _goal; if (_goal == known) settings.Save(); }
         }
         else if (_memory is { Moved: not null, Chosen: { } chosen })
         {
@@ -89,16 +93,16 @@ internal sealed class Dimmer(Settings settings, Action<bool> changed, TimeProvid
     }
 
     /// <summary>
-    /// What was set by hand and still holds is noted for each hour. A value that was only tried out, and changed again within ten minutes,
-    /// leaves no trace; an hour that is learned already is only changed by the hand; and what was set in a game says nothing about the desk.
+    /// What was set by hand at the desk and still holds is noted for each hour. A value that was only tried out, and changed again within ten
+    /// minutes, leaves no trace; and an hour that is learned already is only changed by the hand.
     /// </summary>
     private void Learn(DateTime now)
     {
-        if (_playing != _handPlaying) _fresh = false;
-        if (_playing != _handPlaying || _memory is not { Moved: null, Chosen: { } chosen } memory || now - _handAt < Tried) return;
-        var hour = (_playing, now.Date.AddHours(now.Hour));
-        if (_noted == hour && !_fresh || !_fresh && memory.At(_playing, now.Hour) is not null) return;
-        memory.Note(_playing, now, chosen);
+        if (_playing) _fresh = false;
+        if (_playing || _memory is not { Moved: null, Chosen: { } chosen } memory || now - _handAt < Tried) return;
+        var hour = now.Date.AddHours(now.Hour);
+        if (_noted == hour && !_fresh || !_fresh && memory.At(now.Hour) is not null) return;
+        memory.Note(now, chosen);
         (_noted, _fresh) = (hour, false);
         settings.Save();
     }
@@ -115,7 +119,8 @@ internal sealed class Dimmer(Settings settings, Action<bool> changed, TimeProvid
     public void Hand(int value)
     {
         if (_memory is null) return;
-        (_hand, _handAt, _handPlaying, _move) = (Math.Clamp(value, 0, 100), Now, _playing, null);
+        if (InGame) _memory.Chosen ??= Light;   // the desk gets it back
+        (_hand, _handAt, _handPlaying, _move) = (Math.Clamp(value, 0, 100), Now, InGame, null);
         Go(_hand.Value, false);
     }
 
@@ -123,8 +128,8 @@ internal sealed class Dimmer(Settings settings, Action<bool> changed, TimeProvid
     public void Forget()
     {
         if (_memory is null || _id is null || Wanted is not { } now) return;
-        settings.Lights[_hardware ? _id : _id + " (page)"] = _memory = new() { Chosen = now };
-        (_hand, _move, _noted, _fresh, _handAt) = (null, null, null, false, Now);
+        settings.Lights[_hardware ? _id : _id + " (page)"] = _memory = InGame ? new() { Chosen = _memory.Chosen, Moved = Light } : new() { Chosen = now };
+        (_hand, _move, _noted, _fresh, _settled, _handAt) = (null, null, null, false, false, Now);
         settings.Save();
     }
 
@@ -138,7 +143,11 @@ internal sealed class Dimmer(Settings settings, Action<bool> changed, TimeProvid
 
     private void Keep()
     {
-        if (_memory is not null) (_memory.Chosen, _memory.Moved, _fresh) = (_hand, null, true);
+        if (_memory is not null && _hand is { } hand)
+        {
+            if (_handPlaying) (_memory.InGames, _memory.Moved) = (hand, hand);
+            else (_memory.Chosen, _memory.Moved, _fresh) = (hand, null, true);
+        }
         _hand = null;
         settings.Save();
     }
@@ -146,7 +155,7 @@ internal sealed class Dimmer(Settings settings, Action<bool> changed, TimeProvid
     private void Release()
     {
         if (!_hardware || !_playing || !settings.LightLearns || _memory is not { Moved: not null }) return;
-        var learned = _memory.At(false, Now.Hour);
+        var learned = _memory.At(Now.Hour);
         if ((learned ?? _memory.Chosen) is not { } desk) return;
         Brightness.Set(_monitor, desk);
         _memory.Moved = learned;

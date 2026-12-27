@@ -68,14 +68,14 @@ internal sealed class SoundWatch(Action<string?> player, Action<SoundLook> level
                     string? heard = null;
                     foreach (var (known, browser, id, meter, session) in _players)
                     {
-                        if (browser && Reported?.Program != known.Program) continue;   // a browser is heard for many reasons
+                        if (!Players.Wanted(known.Name) || browser && Reported?.Program != known.Program) continue;   // a browser is heard for many reasons
                         var name = known.Name;
                         if (session.GetState(out var state) != 0 || state != 1) continue;
                         var (a, b) = Read(meter);
                         if (Math.Max(a, b) > Heard && heard is null) (heard, _heardId) = (name, id);
                         (l, r) = (Math.Max(l, a), Math.Max(r, b));
                     }
-                    if (heard is null && Reported is { } said) (heard, _heardId) = (said.Name, _players.Where(p => p.Player.Program == said.Program).Select(p => p.Id).FirstOrDefault());
+                    if (heard is null && Reported is { } said && Players.Wanted(said.Name)) (heard, _heardId) = (said.Name, _players.Where(p => p.Player.Program == said.Program).Select(p => p.Id).FirstOrDefault());
                     Decide(heard);
                 }
                 if (!fast) continue;
@@ -151,6 +151,7 @@ internal sealed class SoundWatch(Action<string?> player, Action<SoundLook> level
     private void Decide(string? heard)
     {
         var now = Environment.TickCount64;
+        if (_now is not null && !Players.Wanted(_now)) _last = now - 15000;   // it was just switched off
         if (heard is not null)
         {
             if (now - _last > 3000) _since = now;
