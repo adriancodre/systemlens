@@ -88,7 +88,7 @@ function refresh(calm) {
     refreshBar(x, y); if (open === 'game' || open === 'vu') detail(y);
   }
   showTune(); if (x.game) played = x.time; else if ((open === 'game' || inGame) && x.time - played > 3500) closeDetail();   // back to the dashboard as soon as the game has ended
-  if (open !== 'game' && open !== 'vu') detail?.(x); else detail?.live?.(); redrawAll(); set(topRefs.clock, new Date(x.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }));
+  if (open !== 'game' && open !== 'vu') detail?.(x); else detail?.live?.(); if (due || open) redrawAll(); /* the charts wait for the figures: every redraw wakes the graphics card */ set(topRefs.clock, new Date(x.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }));
 }
 function refreshBar(x, y) { set(topRefs.up, duration(x.activity.uptimeSeconds)); const bad = health(x); set(topRefs.st, bad.length ? bad[0][1] + (bad.length > 1 ? ` and ${bad.length - 1} more` : '') : state.settings.view === 'full' ? 'Everything within limits' : 'All good'); attr(topRefs.st, 'data-level', bad[0]?.[0] ?? ''); attr(topRefs.iris, 'data-level', bad[0]?.[0] ?? '');
   topRefs.iris.openTo(.14 + Math.min(1, Math.max(y.cpu.load || 0, ...y.gpus.map(g => g.load || 0)) / 100) * .62);   // the iris opens with the load

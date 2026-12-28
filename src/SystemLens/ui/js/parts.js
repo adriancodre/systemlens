@@ -1,5 +1,5 @@
 // The part behind each section, as a flat outline seen from the front. They only say what the figures beside them are about,
-// so they stay gray, thin and still; only the fan of the cooler turns, slowly, as its real one does. A little color fills one piece of each, from empty at 0 % to full at 100 %.
+// so they stay gray, thin and still. A little color fills one piece of each, from empty at 0 % to full at 100 %.
 import { h, s, set, css, attr, temp, volt, level, named as nameOf } from './util.js';
 import { cores as past } from './chart.js';
 
@@ -15,27 +15,18 @@ const light = (cells, share) => cells.forEach((c, i) => css(c, 'fill-opacity', c
 /** Close to gray at rest, the full color of the palette when flat out. */
 const heat = (el, v) => css(el, '--heat', Math.round(15 + clamp(v / 100) * 85) + '%');
 
-/** Tower cooler on its processor. The cooler is about cooling only: figure, fins and turning all follow the fan. The bar in the processor is its load. */
+/** Tower cooler on its processor. The cooler is about cooling only: figure and fins follow the fan. The bar in the processor is its load. */
 export function cooler() {
   const fins = row(11, i => rect(0, 84 - i * 8.4, 128, 4.6, 'lit air'));
   const blades = row(7, i => { const a = i * Math.PI * 2 / 7, p = (t, r) => `${(64 + Math.cos(t) * r).toFixed(1)} ${(44 + Math.sin(t) * r).toFixed(1)}`; return `M${p(a, 8)}Q${p(a + .15, 21)} ${p(a + .75, 31)}`; }).join('');
   const rotor = s('svg', { viewBox: '27 7 74 74', class: 'rotor' }, circle(64, 44, 36, 'over'), path(blades)), hub = circle(64, 44, 8, 'over'), duty = s('text', { x: 64, y: 48.2, class: 'mid duty' });
-  // Turned by hand, 3 degrees at a time: an endless animation redraws the whole screen 60 times a second, even behind a page and even after its
-  // element is gone, and that cost more than everything else here together. This one stops when nobody sees it; the next reading starts it again.
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches; let pace = 0, timer = 0, angle = 0;
-  function turn() {
-    if (!pace || document.hidden || !rotor.isConnected || rotor.closest('.away')) { timer = 0; return; }
-    rotor.style.transform = `rotate(${angle = (angle + 3) % 360}deg)`; timer = setTimeout(turn, 25 / pace);
-  }
+  // Nothing here turns: a screen that never stands still keeps the memory of the graphics card at full speed, and the card warm, for a drawing.
   const bar = rect(20, 113, 0, 12, 'fillbar', .5);
-  // The fan is a layer of its own between two sheets: turning it then costs the page nothing, inside one drawing it repaints every frame.
   const back = sheet(128, 135, fins, path('M40 91V100M52 91V100M76 91V100M88 91V100'), rect(34, 100, 60, 5, 'line'), rect(14, 107, 100, 24, 'line', 2), bar, path(row(11, i => `M${24 + i * 8} 131V135`).join('') + 'M4 135H124')), front = sheet(128, 135, hub, duty), el = h('div', { class: 'part draw cool', 'aria-hidden': 'true' }, h('div', {}, back, rotor, front));
   for (const q of [back, front]) q.setAttribute('class', 'face');
   return { el, update(load, fan) {
     const p = fan?.duty; light(fins, (p ?? 0) / 100); attr(bar, 'width', (clamp(load / 100) * 88).toFixed(1)); heat(el, load);
     set(duty, p == null ? '' : Math.round(p) + '%'); attr(hub, 'r', p == null ? 8 : 17);
-    pace = fan?.value > 0 ? Math.max(.15, Math.min(1, (p ?? fan.value / 20) / 100)) : 0;   // one turn in 3 s at 100 %; a stopped fan stands still
-    if (pace && !timer && !still) turn();
   } };
 }
 

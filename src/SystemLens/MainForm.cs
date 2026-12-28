@@ -115,6 +115,9 @@ internal sealed class MainForm : Form
         try
         {
             var screen = Target();
+            // A page exactly as large as the monitor goes to it directly, as a game does, and the graphics card then keeps its memory at full speed.
+            // One row in the color of the background keeps it an ordinary window.
+            Padding = _settings.Fullscreen ? new Padding(0, 0, 0, 1) : Padding.Empty;
             if (_settings.Fullscreen)
             {
                 if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
