@@ -21,8 +21,18 @@ function who(root, key, format, least) {
 
 /** Speed of the fan that cools the part, under its drawing. */
 function spin(root) { const el = h('div', { class: 'spinrate more' }); root.append(el); return v => { show(el, v != null); if (v != null) set(el, v > 0 ? num(v) + ' rpm' : 'Fan stopped'); }; }
-/** How full the memory of the graphics card is, and how fast it runs: at rest it slows down to almost nothing. */
-function vram(root) { const used = h('b'), pace = h('span'), el = h('div', { class: 'vram more' }, h('span', { text: 'VRAM' }), used, pace); root.append(el); return g => { show(el, g.vramUsed != null && g.vramTotal > 0); raw(used, `${(g.vramUsed / 2 ** 30).toFixed(1)} / ${Math.round(g.vramTotal / 2 ** 30)} GB`); raw(pace, g.memClock == null ? '' : num(g.memClock) + ' MHz'); }; }
+/** The highest frequency the memory of a card has shown. No sensor tells the limit, so it is learned and kept. */
+const fastest = {};
+function limit(id, clock) { const key = 'memClock ' + id; fastest[id] ??= +localStorage.getItem(key) || 0; if (clock > fastest[id]) localStorage.setItem(key, fastest[id] = clock); return fastest[id]; }
+/** How full the memory of the graphics card is, and how fast it runs: at rest it slows down to almost nothing. Orange above 90 % of either, red at the highest frequency. */
+function vram(root) {
+  const used = h('b'), pace = h('span'), el = h('div', { class: 'vram more' }, h('span', { text: 'VRAM' }), used, pace); root.append(el);
+  return g => {
+    show(el, g.vramUsed != null && g.vramTotal > 0); raw(used, `${(g.vramUsed / 2 ** 30).toFixed(1)} / ${Math.round(g.vramTotal / 2 ** 30)} GB`); attr(used, 'data-level', g.vramUsed / g.vramTotal > .9 ? 'warn' : '');
+    const v = g.memClock, top = v == null ? 0 : limit(g.id, v), share = top >= 1000 ? v / top : 0;   // before it has run fast once, nothing can be said
+    raw(pace, v == null ? '' : num(v) + ' MHz'); attr(pace, 'data-level', share >= .99 ? 'crit' : share > .9 ? 'warn' : '');
+  };
+}
 /** The board may not say which fan is on the processor. Then a name given by the user decides. */
 export const cpuFan = x => { const f = x.board.fans.find(q => /cpu|processor/i.test(named(q.name))); return f && { value: f.value, duty: x.board.fanDuty.find(d => d.name === f.name)?.value }; };
 
