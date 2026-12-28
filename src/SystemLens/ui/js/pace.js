@@ -10,6 +10,6 @@ export function settle(list) {
   const each = (from, id, keys) => from(x).map(one => over(one, q => from(q).find(o => o[id] === one[id]), keys));
   return { ...x, game: over(x.game, q => q.game, ['fps', 'low']),
     cpu: over(x.cpu, q => q.cpu, ['load', 'temp', 'power', 'clock', 'voltage']), memory: over(x.memory, q => q.memory, ['used', 'available', 'cached', 'commit']),
-    gpus: each(q => q.gpus, 'id', ['load', 'temp', 'hotSpot', 'memTemp', 'clock', 'power', 'vramUsed']), disks: each(q => q.disks, 'id', ['read', 'write', 'active', 'temp']), nets: each(q => q.nets, 'id', ['down', 'up']),
+    gpus: each(q => q.gpus, 'id', ['load', 'temp', 'hotSpot', 'memTemp', 'clock', 'memClock', 'power', 'vramUsed']), disks: each(q => q.disks, 'id', ['read', 'write', 'active', 'temp']), nets: each(q => q.nets, 'id', ['down', 'up']),
     board: { ...x.board, temps: each(q => q.board.temps, 'name', ['value']), fans: each(q => q.board.fans, 'name', ['value']), voltages: each(q => q.board.voltages, 'name', ['value']) } };
 }
