@@ -20,6 +20,8 @@ internal static class Program
             try { using var previous = Process.GetProcessById(pid); previous.WaitForExit(10000); } catch (ArgumentException) { }
 
         var autostart = args.Contains("--autostart");
+        // Opened by hand while it is set to start with Windows: the same way then, or it would miss sensors and could not restart a touch screen.
+        if (args.Length == 0 && !MachineReader.IsElevated && !Running && Autostart.RunTask()) return 0;
         var settings = Settings.Load();
 
         Mutex? mutex = null;
@@ -42,6 +44,16 @@ internal static class Program
             Application.Run(new MainForm(settings, autostart));
         }
         return 0;
+    }
+
+    /// <summary>Whether a copy is open already.</summary>
+    public static bool Running
+    {
+        get
+        {
+            try { if (!Mutex.TryOpenExisting(@"Local\" + Log.Copy + ".Instance", out var other)) return false; other.Dispose(); return true; }
+            catch (UnauthorizedAccessException) { return true; } // held by an elevated copy
+        }
     }
 
     /// <summary>Starts an elevated copy that waits for this one to leave. False when the prompt is declined.</summary>

@@ -21,7 +21,7 @@ internal sealed class MainForm : Form
     private readonly Settings _settings;
     private readonly bool _autostart;
     private readonly Sampler _sampler = new();
-    private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
+    private WebView2 _web = new() { Dock = DockStyle.Fill };
     private readonly NotifyIcon _tray = new();
     private readonly System.Windows.Forms.Timer _displayTimer = new() { Interval = 1500 };
     private readonly ScreenWake _wake;
@@ -75,7 +75,11 @@ internal sealed class MainForm : Form
 
         _displayTimer.Tick += (_, _) => { _displayTimer.Stop(); Place(); SendWindow(); FindLight(true); };
         SystemEvents.DisplaySettingsChanged += DisplaysChanged;
-        _wake = new ScreenWake(async () => { if (_settings.RestartTouch && MachineReader.IsElevated) await Task.Run(TouchScreen.RestartAfterWakeAsync); });
+        _wake = new ScreenWake(async () =>
+        {
+            if (!_settings.RestartTouch) return;
+            if (MachineReader.IsElevated) await Task.Run(TouchScreen.RestartAfterWakeAsync); else Log.Note("touch screen left alone: SystemLens is open without administrator access");
+        });
 
         _sampler.IntervalMs = Math.Clamp(settings.IntervalMs, 500, 10000);
         _sampler.Progress += (step, found) => Post(new { type = "step", step, found });
@@ -234,7 +238,20 @@ internal sealed class MainForm : Form
             // An elevated browser process cannot share its data folder with a normal one.
             var data = Path.Combine(Log.Folder, MachineReader.IsElevated ? "WebView2-elevated" : "WebView2");
             var environment = await CoreWebView2Environment.CreateAsync(null, data);
-            await _web.EnsureCoreWebView2Async(environment);
+            for (var tries = 1; ; tries++)
+            {
+                try { await _web.EnsureCoreWebView2Async(environment); break; }
+                catch (Exception x) when (tries < 10 && !IsDisposed && x is (System.Runtime.InteropServices.COMException or InvalidOperationException) and not WebView2RuntimeNotFoundException)
+                {
+                    // Right after signing in, Windows is not always ready for it. A control that failed once is not used again.
+                    Log.Note($"webview: try {tries} failed, {x.Message}");
+                    Controls.Remove(_web);
+                    _web.Dispose();
+                    await Task.Delay(3000);
+                    if (IsDisposed) return;
+                    Controls.Add(_web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor });
+                }
+            }
         }
         catch (Exception x) when (x is WebView2RuntimeNotFoundException or System.Runtime.InteropServices.COMException or InvalidOperationException)
         {
@@ -398,7 +415,7 @@ internal sealed class MainForm : Form
             case "restartTouch": _settings.RestartTouch = (bool?)value ?? false; _settings.Save(); SendWindow(); break;
             case "touchNow":
                 var touched = await Task.Run(TouchScreen.RestartAll);
-                Post(new { type = "toast", text = touched > 0 ? "The touch screen was restarted" : "The touch screen could not be restarted" });
+                Post(new { type = "toast", text = touched > 0 ? "The touch screen was restarted" : !MachineReader.IsElevated ? "Restarting the touch screen needs administrator access" : "The touch screen could not be restarted" });
                 break;
             case "vu" when value is not null: _sound.Bands = (string?)value == "bands"; _sound.Watched = (string?)value != ""; break;   // bands, level or nothing
             case "volume" when value is not null && double.TryParse(value.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var turned): _sound.Volume = (int)Math.Round(turned); break;

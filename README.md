@@ -53,8 +53,8 @@ machine, and each part lights up with its own load.
   A YouTube video is only asked about when its title or channel looks like that of a song.
   Not every song is there.
 - **Wakes the touch screen.** Some touch monitors stop answering until their USB cable is pulled. SystemLens can restart just that USB
-  port instead: each time the screens come back on, and twice more within three minutes until it feels a finger, or by hand from the
-  settings or the small icon next to the clock. The first is off until you turn it on, and both need administrator access.
+  port instead: when it feels no finger for half a minute after the screens come back on, up to three times in about four minutes, or by
+  hand from the settings or the small icon next to the clock. The first is off until you turn it on, and both need administrator access.
 - **Made for a second monitor.** It opens full screen where you left it, returns there after sleep, and minimizes with a
   click or `Ctrl+M`. It stays out of the taskbar: the small icon next to the clock shows and hides it.
 - **Works with what it finds.** A machine without a sensor simply does not show that reading. If your board has no names

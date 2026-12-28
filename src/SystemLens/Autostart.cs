@@ -42,6 +42,14 @@ internal static class Autostart
         catch (Win32Exception) { return false; } // the prompt was declined
     }
 
+    /// <summary>Opens the installed copy the way it starts with Windows, elevated and without a prompt. False when it did not open.</summary>
+    public static bool RunTask()
+    {
+        if (!Installed || !HasTask || Schtasks("/Run", "/TN", Name) != 0) return false;
+        for (var i = 0; i < 50; i++, Thread.Sleep(100)) if (Program.Running) return true;
+        return false;
+    }
+
     public static bool SetTask(bool on, string sid)
     {
         if (!on) return Schtasks("/Delete", "/TN", Name, "/F") == 0;

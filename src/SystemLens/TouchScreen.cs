@@ -102,9 +102,9 @@ internal static partial class TouchScreen
     private static CancellationTokenSource? _round;
 
     /// <summary>
-    /// Restarts the touch screens once they are back. When the screens come on again, a touch screen connects anew by itself some 10 to 15
-    /// seconds later, and a restart before that is lost. One soon afterwards does not always help either, while the same one later does. So
-    /// it is done again twice, unless a finger was felt since the last connection.
+    /// Restarts the touch screens that stay silent. When the screens come on again, a touch screen connects anew by itself some 10 to 15
+    /// seconds later. Often it works then, and a restart would only disturb it; one too early does not always help either. So it is left
+    /// alone for half a minute after its last connection, and restarted up to three times unless a finger was felt since then.
     /// </summary>
     public static async Task RestartAfterWakeAsync()
     {
@@ -119,8 +119,8 @@ internal static partial class TouchScreen
     internal static async Task RoundAsync(Func<DateTime> connected, Func<DateTime> touched, Action restart, TimeSpan second, CancellationToken stop)
     {
         var began = DateTime.UtcNow;
-        await UntilBack(began - 5 * second, 25 * second, connected, second, stop);
-        foreach (var at in (int[])[0, 45, 150])
+        await UntilBack(began - 5 * second, 60 * second, connected, second, stop);
+        foreach (var at in (int[])[0, 100, 200])
         {
             if (began + at * second - DateTime.UtcNow is { Ticks: > 0 } left) await Task.Delay(left, stop);
             stop.ThrowIfCancellationRequested();
@@ -129,11 +129,11 @@ internal static partial class TouchScreen
         }
     }
 
-    /// <summary>Waits until four seconds after the last connection since then, or as long as told when there is none.</summary>
+    /// <summary>Waits until half a minute after the last connection since then, or as long as told when there is none.</summary>
     internal static async Task UntilBack(DateTime since, TimeSpan most, Func<DateTime> connected, TimeSpan second, CancellationToken stop)
     {
         for (var until = DateTime.UtcNow + most; DateTime.UtcNow < until; await Task.Delay(second / 2, stop))
-            if (connected() is var at && at > since && DateTime.UtcNow - at > 4 * second) return;
+            if (connected() is var at && at > since && DateTime.UtcNow - at > 30 * second) return;
     }
 
     /// <summary>Restarts every touch screen on USB and returns how many that were.</summary>
